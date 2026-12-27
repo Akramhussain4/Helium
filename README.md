@@ -124,13 +124,11 @@ Conformance is measured against the standard conformance suite for HTML parsers,
 
 - **Tokenization:** produces the expected tokens for the html5lib tokenizer tests. The reported parse errors aren't
   checked against the suite yet.
-- **Tree construction:** passes 3,890 of the 3,898 test runs (99%), document and fragment tests alike, each with
-  scripting enabled and disabled where the test allows both. The rest are listed with their reasons in
-  [`KnownFailures`](html-parser/src/commonTest/kotlin/com/theakram/helium/treebuilder/helpers/KnownFailures.kt).
-  The `scripted_*` tests aren't run, since they need a JavaScript engine.
+- **Tree construction:** passes all 3,898 test runs, document and fragment tests alike, each with scripting enabled
+  and disabled where the test allows both. The `scripted_*` tests aren't run, since they need a JavaScript engine.
 - **Serialization:** serializing the tree that Helium parses for each tree construction test run and parsing the
-  result gives the same tree in 3,729 of the 3,904 runs. These runs include the `scripted_*` tests and the known
-  failures, since the round trip only compares Helium's own trees. The other 175 runs don't round-trip, and the spec's
+  result gives the same tree in 3,729 of the 3,904 runs. These runs include the `scripted_*` tests, since the
+  round trip only compares Helium's own trees. The other 175 runs don't round-trip, and the spec's
   rules say why: misnested `<a>` elements, `<plaintext>`, doctype identifiers and a few others. Each is listed with
   its reason in
   [`KnownRoundTripDifferences`](html-parser/src/commonTest/kotlin/com/theakram/helium/treebuilder/KnownRoundTripDifferences.kt).
