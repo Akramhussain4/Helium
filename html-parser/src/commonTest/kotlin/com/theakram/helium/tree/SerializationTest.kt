@@ -26,6 +26,7 @@
 package com.theakram.helium.tree
 
 import com.theakram.helium.HTMLParser
+import com.theakram.helium.ParseError
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -282,6 +283,13 @@ class SerializationTest {
         assertEquals("<p class=\"greeting\">Fish &amp; chips<br></p>", paragraph.outerHtml())
         assertEquals("Fish &amp; chips<br>", paragraph.innerHtml())
         assertEquals("<html><head></head><body><p>Hi</p></body></html>", parser.parse("<p>Hi").innerHtml())
+
+        val tbody = TreeNode.createElement("tbody")
+        tbody.appendChild(parser.parseFragment("<tr><td>1<td>2", tbody))
+        assertEquals("<tr><td>1</td><td>2</td></tr>", tbody.innerHtml())
+
+        parser.parse("<!doctype html><p>&notanentity</p>")
+        assertEquals(listOf(ParseError("missing-semicolon-after-character-reference", 22)), parser.errors)
     }
 
     @Test

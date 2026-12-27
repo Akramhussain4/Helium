@@ -72,14 +72,15 @@ println(document.toTreeString())
 
 Each node is a `TreeNode` with a `type` (element, text, comment, doctype, …), `children`, `parent` and sibling
 links, and for elements a `localName`, `namespace` and `attributes`. SVG and MathML content is placed in its own
-namespace (see `Namespaces`).
+namespace (see `Namespaces`). To change a tree, use `appendChild`, `insertBefore`, `removeChild`, `setAttribute` and
+`removeAttribute`; `children` and `attributes` are read-only.
 
 Malformed markup doesn't need special handling, but its parse errors are available afterwards, with the spec's error
 code where it gives one (most tree construction errors have none, so their `code` is null):
 
 ```kotlin
-parser.parse("<p>&notanentity</p>")
-parser.errors // [ParseError(missing-semicolon-after-character-reference at position 7)]
+parser.parse("<!doctype html><p>&notanentity</p>")
+parser.errors // [ParseError(missing-semicolon-after-character-reference at position 22)]
 ```
 
 A parser can be reused: every call to `parse` returns a new, independent document. Instances aren't thread-safe.
@@ -90,7 +91,8 @@ parse inside a `<tbody>`:
 
 ```kotlin
 val target = TreeNode.createElement(localName = "tbody")
-val rows = parser.parseFragment("<tr><td>1<td>2", target).children // [<tr>]
+val rows = parser.parseFragment("<tr><td>1<td>2", target)
+target.appendChild(rows) // moves the fragment's children, here one <tr>, into the <tbody>
 ```
 
 By default, Helium parses like a browser with JavaScript enabled, so `<noscript>` content is raw text. To parse it
@@ -122,20 +124,45 @@ Conformance is measured against the standard conformance suite for HTML parsers,
 [html5lib-tests](https://github.com/html5lib/html5lib-tests); its tree construction tests now live in
 [web-platform-tests](https://github.com/web-platform-tests/wpt/tree/master/html/syntax/parsing/resources):
 
-- **Tokenization:** produces the expected tokens for the html5lib tokenizer tests. The reported parse errors aren't
-  checked against the suite yet.
+- **Tokenization:** produces the expected tokens in all 7,049 html5lib tokenizer test runs, and the expected parse
+  errors in 7,045. The spec has changed since three of the others were written, and the fourth lists two errors in
+  another order; see
+  [`KnownTokenizerFailures`](html-parser/src/commonTest/kotlin/com/theakram/helium/tokenizer/helpers/KnownTokenizerFailures.kt).
+  `xmlViolation.test` isn't run, since it tests a conversion to XML that Helium doesn't do.
 - **Tree construction:** passes all 3,898 test runs, document and fragment tests alike, each with scripting enabled
   and disabled where the test allows both. The `scripted_*` tests aren't run, since they need a JavaScript engine.
-- **Serialization:** serializing the tree that Helium parses for each tree construction test run and parsing the
-  result gives the same tree in 3,729 of the 3,904 runs. These runs include the `scripted_*` tests, since the
-  round trip only compares Helium's own trees. The other 175 runs don't round-trip, and the spec's
-  rules say why: misnested `<a>` elements, `<plaintext>`, doctype identifiers and a few others. Each is listed with
-  its reason in
+- **Tree construction errors:** reports as many parse errors as the suite lists in 3,511 of 3,651 test runs. The
+  suite's lists differ from the spec in the other 140, and `processing-instructions.dat` isn't counted, since it lists
+  no errors. Each difference is explained in
+  [`KnownErrorCountDifferences`](html-parser/src/commonTest/kotlin/com/theakram/helium/treebuilder/KnownErrorCountDifferences.kt).
+- **Serialization:** serializing the tree that Helium parses for each tree construction test and parsing the result
+  gives the same tree in 3,729 of 3,904 runs, which include the `scripted_*` tests. The spec's own rules keep the other 175 from round-tripping, such as
+  misnested `<a>` elements and `<plaintext>`; see
   [`KnownRoundTripDifferences`](html-parser/src/commonTest/kotlin/com/theakram/helium/treebuilder/KnownRoundTripDifferences.kt).
 
-Not supported yet:
+### What Helium doesn't do
 
-- Complete error reporting: `errors` only contains tokenizer errors, and not all of those yet
+Helium is only a parser and serializer. It has no CSS, selectors, layout or rendering, and runs no scripts. These
+parts of the parsing spec are left out:
+
+- **Decoding bytes:** Helium parses a `String`, so decode the input first. It doesn't detect the encoding from a byte
+  order mark or a `<meta charset>`. If your decoder keeps the byte order mark, as Java's UTF-8 decoder does, remove the
+  leading `\uFEFF`: the parser takes it for text, which puts the document in quirks mode.
+- **Incremental parsing:** the whole input is parsed at once, without `document.write()`.
+- **Declarative shadow roots:** a `<template shadowrootmode>` is parsed as an ordinary template.
+- **iframe `srcdoc` documents:** these are parsed like any other, so one without a doctype is in quirks mode.
+
+### Parsing untrusted HTML
+
+Helium is a parser, not a sanitizer: scripts and event handler attributes stay in the tree and in what `outerHtml()`
+gives.
+
+Limit the size of input you don't trust. Ordinary markup takes time and memory proportional to its length, but the
+spec's algorithm is quadratic in both for some input made for it. Formatting elements left open are opened again in
+every following paragraph, so 50 KB of markup can make a tree that fills a 1 GB heap, and 200 KB with 20,000 levels of
+nested form controls or formatting elements can take ten seconds or more.
+
+Nesting depth isn't limited, and deep trees don't overflow the stack.
 
 ## Building
 
@@ -153,6 +180,11 @@ updated API dump; run `./gradlew updateKotlinAbi` to update it after an intentio
 The tree construction tests are copied from web-platform-tests into `html-parser/src/commonTest/resources/tree-construction`.
 To update them, run `scripts/update-tree-construction-tests.sh` with a web-platform-tests commit. After updating the
 html5lib-tests submodule, regenerate `TokenizerTest3` with `python3 scripts/generate-tokenizer-test3.py`.
+
+## Contributing
+
+Bug reports and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately,
+as [SECURITY.md](SECURITY.md) says.
 
 ## License
 

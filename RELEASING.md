@@ -28,6 +28,8 @@ pushed. It runs on macOS, because Apple targets can only be published from there
 
 1. Set `version` in [gradle.properties](gradle.properties) and move the `Unreleased` entries in
    [CHANGELOG.md](CHANGELOG.md) under the new version. Commit both.
+   For the first release, `version` is already set; in the changelog, replace `Unreleased` with
+   `0.1.0` and its date, remove the line "First release, as 0.1.0." and point the link at the bottom to the release.
 2. Tag the commit and push the tag:
 
    ```shell

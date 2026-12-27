@@ -1,0 +1,4 @@
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/Akramhussain4/Helium/security/advisories/new
+    about: Please report vulnerabilities privately
