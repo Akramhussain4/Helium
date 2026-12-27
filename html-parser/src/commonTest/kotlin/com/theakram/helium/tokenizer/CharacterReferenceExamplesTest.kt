@@ -23,13 +23,17 @@
  * SOFTWARE.
  */
 
-package com.theakram.helium
+package com.theakram.helium.tokenizer
 
 import com.theakram.helium.tokenization.Token
-import com.theakram.helium.tokenizer.TokenizerTestBase
 import kotlin.test.Test
 
-internal class PlaygroundTest : TokenizerTestBase() {
+/**
+ * The examples of the named character reference state.
+ *
+ * Spec: https://html.spec.whatwg.org/multipage/parsing.html#named-character-reference-state
+ */
+internal class CharacterReferenceExamplesTest : TokenizerTestBase() {
 
     @Test
     fun namedchar() = assertTokenization(

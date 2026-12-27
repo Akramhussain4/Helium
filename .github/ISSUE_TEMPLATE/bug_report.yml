@@ -1,0 +1,33 @@
+name: Bug report
+description: HTML that Helium parses or serializes wrongly, or that makes it fail
+labels: [bug]
+body:
+  - type: textarea
+    id: html
+    attributes:
+      label: HTML
+      description: The smallest input that shows the problem
+      render: html
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: The tree or output you expected, and why (a spec section, or what a browser does)
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: What Helium gave. toTreeString() prints a tree.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Helium version and platform
+      placeholder: 0.1.0, JVM 21
+    validations:
+      required: true
