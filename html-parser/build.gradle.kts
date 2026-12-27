@@ -101,7 +101,8 @@ dokka {
     dokkaSourceSets.configureEach {
         sourceLink {
             localDirectory = layout.projectDirectory.dir("src")
-            remoteUrl("https://github.com/Akramhussain4/Helium/tree/master/html-parser/src")
+            // The release's tag, since line numbers on master change after the docs are published
+            remoteUrl("https://github.com/Akramhussain4/Helium/tree/v${project.version}/html-parser/src")
             remoteLineSuffix = "#L"
         }
     }
