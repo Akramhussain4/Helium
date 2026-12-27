@@ -37,8 +37,32 @@ Before opening a pull request, also run the other targets your machine can:
 
 - Add a test that fails without your change.
 - Don't put commas in test names: Kotlin/Native rejects them, and the JVM tests don't notice.
-- The tests keep lists of known differences from the conformance suites, each with its reason. If your change makes one
-  pass, remove its entry. Adding an entry needs a quote from the spec that shows why the suite is wrong.
 - If you change the public API on purpose, run `./gradlew updateKotlinAbi` and commit the updated dump.
+
+`./gradlew check` runs every target your machine can. On macOS it needs Xcode, not just the Command Line Tools.
+
+## Conformance tests
+
+The tests record each known difference, with the reason:
+
+- [`KnownTokenizerFailures`](html-parser/src/commonTest/kotlin/com/theakram/helium/tokenizer/helpers/KnownTokenizerFailures.kt):
+  4 of 7,049 tokenizer runs report other parse errors, or in another order
+- [`KnownErrorCountDifferences`](html-parser/src/commonTest/kotlin/com/theakram/helium/treebuilder/KnownErrorCountDifferences.kt):
+  140 of 3,651 tree construction runs report another number of parse errors
+- [`KnownRoundTripDifferences`](html-parser/src/commonTest/kotlin/com/theakram/helium/treebuilder/KnownRoundTripDifferences.kt):
+  175 of 3,904 trees change when they are serialized and parsed again, because of the spec's own rules
+
+If your change removes a difference, remove its entry. Adding an entry needs a quote from the spec that shows why the suite is
+wrong.
+
+The `scripted_*` tree construction tests only take part in the round trips, since their expected trees need a JavaScript
+engine. `xmlViolation.test` isn't run, since it tests a conversion to XML that Helium doesn't do.
+
+To update the suites:
+
+- **Tree construction:** run `scripts/update-tree-construction-tests.sh` with a web-platform-tests commit.
+- **Tokenizer:** update the html5lib-tests submodule, then run `python3 scripts/generate-tokenizer-test3.py`.
+
+## License
 
 Contributions are licensed under the [MIT License](LICENSE).
