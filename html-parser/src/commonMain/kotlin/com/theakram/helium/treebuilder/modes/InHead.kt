@@ -233,8 +233,7 @@ internal object InHead : InsertionMode {
     }
 
     private fun processTemplateEndTag(treeBuilder: TreeBuilder): InsertionModeTransition {
-        val templates = treeBuilder.elementStack.filter { it.namespace == Namespaces.HTML && it.localName == "template" }
-        if (templates.isEmpty()) {
+        if (!treeBuilder.hasOpenHtmlElement("template")) {
             treeBuilder.parseError()
             return continueInCurrentMode()
         }
@@ -248,7 +247,7 @@ internal object InHead : InsertionMode {
         }
 
         // Step 3:
-        val template = templates.last()
+        val template = treeBuilder.elementStack.last { InBodyHelpers.isHtmlElement(it, "template") }
 
         // Step 4:
         if (template.insertionTarget != null) {

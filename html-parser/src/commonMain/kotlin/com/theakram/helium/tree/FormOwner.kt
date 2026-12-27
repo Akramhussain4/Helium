@@ -175,7 +175,13 @@ internal fun TreeNode.resetFormOwner() {
     parserInserted = false
 
     // Step 2:
-    val nearestFormAncestor = generateSequence(parent) { it.parent }.firstOrNull { it.isHtmlForm() }
+    // Every input a parser inserts outside a form comes here, so go up the tree once for both the form and the root
+    var nearestFormAncestor: TreeNode? = null
+    var root = this
+    while (true) {
+        root = root.parent ?: break
+        if (nearestFormAncestor == null && root.isHtmlForm()) nearestFormAncestor = root
+    }
     val owner = formOwner
     if (owner != null && (!isListed || formContentAttributeValue == null) && owner === nearestFormAncestor) return
 
@@ -184,7 +190,6 @@ internal fun TreeNode.resetFormOwner() {
 
     // Step 4:
     val formAttribute = formContentAttributeValue
-    val root = root
     if (isListed && formAttribute != null && root.type == NodeType.DOCUMENT) {
         val first = root.formOwnerIndex().firstElementWithId(formAttribute)
         if (first != null && first.isHtmlForm()) formOwner = first

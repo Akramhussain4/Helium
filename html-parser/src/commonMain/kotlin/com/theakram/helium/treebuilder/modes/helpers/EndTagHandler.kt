@@ -47,6 +47,12 @@ internal object EndTagHandler {
      * Spec: https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody
      */
     fun handleAnyOtherEndTag(treeBuilder: TreeBuilder, tagName: String): InsertionModeTransition {
+        // Without such an element, the steps below only reach one in the special category, if just the html element
+        if (!treeBuilder.hasOpenHtmlElement(tagName)) {
+            treeBuilder.parseError()
+            return continueInCurrentMode()
+        }
+
         // Steps 1, 4 and 5: Initialize node to be the current node, then set it to the previous entry each time round
         for (node in treeBuilder.elementStack.asReversed()) {
             // Step 2:

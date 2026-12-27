@@ -226,6 +226,9 @@ internal object InForeignContent : InsertionMode {
     private fun TreeNode.isSVGScript(): Boolean = namespace == Namespaces.SVG && localName == "script"
 
     // Whether the element's tag name, converted to ASCII lowercase, is the same as the tag name of the token
-    private fun TreeNode.hasTagNameOf(token: Token.EndTag): Boolean =
-        checkNotNull(localName) { "The stack of open elements only holds elements" }.asciiLowercase() == token.name
+    private fun TreeNode.hasTagNameOf(token: Token.EndTag): Boolean {
+        val tagName = checkNotNull(localName) { "The stack of open elements only holds elements" }
+        // Lowercasing keeps the length, so names of another length needn't be lowercased, for each element on the stack
+        return tagName.length == token.name.length && tagName.asciiLowercase() == token.name
+    }
 }

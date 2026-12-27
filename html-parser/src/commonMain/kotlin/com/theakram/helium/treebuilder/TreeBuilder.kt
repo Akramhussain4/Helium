@@ -110,7 +110,7 @@ internal class TreeBuilder(
      * Spec: https://html.spec.whatwg.org/multipage/parsing.html#parsing-template-contents
      */
     internal val isParsingTemplateContents: Boolean
-        get() = stack.any { it.namespace == Namespaces.HTML && it.localName == "template" } ||
+        get() = stack.hasHtmlElement("template") ||
                 (contextElement?.namespace == Namespaces.HTML && contextElement?.localName == "template")
 
     internal var headElement: TreeNode? = null
@@ -136,6 +136,9 @@ internal class TreeBuilder(
      * it that pushes or pops must stop iterating right after.
      */
     internal val elementStack: List<TreeNode> get() = stack.asList()
+
+    /** Whether the stack of open elements has an HTML element whose tag name is [tagName]. */
+    internal fun hasOpenHtmlElement(tagName: String): Boolean = stack.hasHtmlElement(tagName)
 
     /** The number of elements on the stack of open elements. */
     internal val openElementCount: Int get() = stack.size
