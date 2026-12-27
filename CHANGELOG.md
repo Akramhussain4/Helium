@@ -4,9 +4,7 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-First release, as 0.1.0.
+## [0.1.0] - 2026-12-27
 
 - `HTMLParser.parse` parses documents and `HTMLParser.parseFragment` parses markup as an element's contents, following
   the WHATWG HTML parsing algorithm, with scripting enabled or disabled. Tree construction passes every test in the
@@ -22,4 +20,4 @@ First release, as 0.1.0.
 - Deeply nested markup doesn't overflow the stack
 - Targets JVM, JS, Wasm and Kotlin/Native (Apple, Linux, Windows and Android NDK), with no dependencies
 
-[Unreleased]: https://github.com/Akramhussain4/Helium/commits/master
+[0.1.0]: https://github.com/Akramhussain4/Helium/releases/tag/v0.1.0
