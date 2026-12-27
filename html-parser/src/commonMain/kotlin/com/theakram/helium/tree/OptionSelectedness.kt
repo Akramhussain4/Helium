@@ -374,20 +374,16 @@ internal fun TreeNode.mayContainSelectPart(): Boolean =
     mayContainOption || mayContainSelectedcontent || isHtmlElement("option") || isHtmlElement("selectedcontent")
 
 /**
- * The insertion and post-connection steps of the option and selectedcontent elements among [inserted] and its
- * descendants. The insertion steps run for each of them first, in tree order: for an option, "update an option's
- * nearest ancestor select given insertedOption", and for a selectedcontent element, "recalculate a selectedcontent
- * element's disabledness". Then, if they are connected, their post-connection steps run, once the tree is in a
- * consistent state.
+ * The insertion steps of the option and selectedcontent elements among [inserted] and its descendants, run in tree
+ * order: for an option, "update an option's nearest ancestor select given insertedOption", and for a selectedcontent
+ * element, "recalculate a selectedcontent element's disabledness". Adds those elements to [staticNodeList], for
+ * [runSelectPostConnectionSteps] once every node of the insertion is in the tree.
  *
  * Spec: https://dom.spec.whatwg.org/#concept-node-insert
  */
-internal fun selectNodeInserted(inserted: TreeNode) {
+internal fun selectNodeInserted(inserted: TreeNode, staticNodeList: MutableList<TreeNode>) {
     markMayContainSelectParts(inserted)
     if (!inserted.mayContainSelectPart()) return
-
-    // The insertion steps
-    val staticNodeList = mutableListOf<TreeNode>()
     inserted.forEachInclusiveDescendantIn({ it.mayContainSelectPart() }) { node ->
         if (node.isHtmlElement("option")) {
             node.updateNearestAncestorSelect(inserted)
@@ -397,9 +393,15 @@ internal fun selectNodeInserted(inserted: TreeNode) {
             staticNodeList += node
         }
     }
+}
 
-    // The post-connection steps, which can change the tree: "For each node of staticNodeList, if node is connected,
-    // then run the post-connection steps with node."
+/**
+ * The post-connection steps, which can change the tree: "For each node of staticNodeList, if node is connected, then
+ * run the post-connection steps with node."
+ *
+ * Spec: https://dom.spec.whatwg.org/#concept-node-insert
+ */
+internal fun runSelectPostConnectionSteps(staticNodeList: List<TreeNode>) {
     for (node in staticNodeList) {
         if (node.root.type != NodeType.DOCUMENT) continue
         if (node.isHtmlElement("option")) {

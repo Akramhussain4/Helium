@@ -139,8 +139,7 @@ internal class NodeInsertion(
             return
         }
         // Step 3: Helium has no parser sanitizer configuration, so there is nothing to sanitize
-        // Step 4: An assertion that ensuring pre-insert validity doesn't throw. insertBefore below checks its hierarchy
-        // and reference child conditions, but not the node type or Document child rules.
+        // Step 4: An assertion that ensuring pre-insert validity doesn't throw. insertBefore below checks it.
         // Steps 5 and 7: Helium has no custom elements, so there are no custom element reactions to queue or invoke
         // Step 6:
         targetParent.insertBefore(element, referenceChild)

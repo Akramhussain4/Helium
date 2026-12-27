@@ -307,6 +307,7 @@ public class TreeNode internal constructor(
         }
 
 
+    /** Inserts [child] last, as [insertBefore] does: a document fragment's children are moved here. */
     public fun appendChild(child: TreeNode) {
         insertBefore(child, null)
     }
@@ -314,35 +315,105 @@ public class TreeNode internal constructor(
     /**
      * Inserts [newChild] before [referenceChild], or last if it is null, first removing it from its parent, as the
      * DOM's insert does, and running the insertion, post-connection and removing steps that Helium models: those that
-     * keep form owners, the selectedness of option elements and selectedcontent elements up to date. Unlike the DOM, a
-     * document fragment is inserted as a node, not by moving its children.
+     * keep form owners, the selectedness of option elements and selectedcontent elements up to date. For a document
+     * fragment, such as the one fragment parsing returns, its children are moved here instead, leaving it empty.
+     *
+     * @throws IllegalArgumentException if the DOM doesn't allow the insertion, such as inserting a node into itself or
+     * its descendants, a document into another node, or anything into a text node
      *
      * Spec: https://dom.spec.whatwg.org/#concept-node-pre-insert
      */
     public fun insertBefore(newChild: TreeNode, referenceChild: TreeNode?) {
-        // "If node is a host-including inclusive ancestor of parent, then throw a HierarchyRequestError"
-        require(!newChild.isHostIncludingInclusiveAncestorOf(this)) { HIERARCHY_REQUEST_ERROR }
-        require(referenceChild == null || referenceChild.parent === this) {
-            "Reference child is not a child of this node"
-        }
+        ensurePreInsertValidity(newChild, referenceChild)
         // "If referenceChild is node, then set referenceChild to node's next sibling"
         val reference = if (referenceChild === newChild) newChild.nextSibling else referenceChild
+        val isFragment = newChild.type == NodeType.DOCUMENT_FRAGMENT
+        if (isFragment && newChild.children.isEmpty()) return
         // Moving a node, or inserting option or selectedcontent elements, can queue selectedcontent updates, which
         // wait for the insertion to finish. Other insertions skip the walk up to the root this needs.
         val scope = if (newChild.parent != null || newChild.mayContainSelectPart()) root else null
         scope?.let { it.mutationDepth++ }
         try {
-            newChild.parent?.removeChild(newChild)
-            val index = if (reference == null) children.size else children.indexOf(reference)
-            mutableChildren.add(index, newChild)
-            newChild.parent = this
-            formOwnerNodeInserted(newChild)
-            selectNodeInserted(newChild)
+            // "Let nodes be node's children, if node is a DocumentFragment node; otherwise << node >>"
+            if (isFragment) {
+                val nodes = newChild.removeAllChildren()
+                insertNodes(nodes, reference)
+            } else {
+                newChild.parent?.removeChild(newChild)
+                insertNodes(listOf(newChild), reference)
+            }
         } finally {
             scope?.endMutation()
         }
     }
 
+    /** Inserts [nodes], which have no parent, before [reference], or last if it is null. */
+    private fun insertNodes(nodes: List<TreeNode>, reference: TreeNode?) {
+        var index = if (reference == null) children.size else children.indexOf(reference)
+        // The nodes with post-connection steps, which run last since they can change the tree
+        val staticNodeList = mutableListOf<TreeNode>()
+        for (node in nodes) {
+            mutableChildren.add(index++, node)
+            node.parent = this
+            formOwnerNodeInserted(node)
+            selectNodeInserted(node, staticNodeList)
+        }
+        runSelectPostConnectionSteps(staticNodeList)
+    }
+
+    /**
+     * Throws an [IllegalArgumentException] where the DOM throws a "HierarchyRequestError" or "NotFoundError".
+     *
+     * Spec: https://dom.spec.whatwg.org/#concept-node-ensure-pre-insertion-validity
+     */
+    private fun ensurePreInsertValidity(node: TreeNode, child: TreeNode?) {
+        // Step 1:
+        require(type == NodeType.DOCUMENT || type == NodeType.DOCUMENT_FRAGMENT || type == NodeType.ELEMENT) {
+            "HierarchyRequestError: only a document, document fragment or element can have children"
+        }
+        // Step 2:
+        require(!node.isHostIncludingInclusiveAncestorOf(this)) { HIERARCHY_REQUEST_ERROR }
+        // Step 3:
+        require(child == null || child.parent === this) { "Reference child is not a child of this node" }
+        // Step 4:
+        require(node.type != NodeType.DOCUMENT) { "HierarchyRequestError: a document can't be inserted into a node" }
+        // Step 5:
+        require(node.type != NodeType.DOCUMENT_TYPE || type == NodeType.DOCUMENT) {
+            "HierarchyRequestError: a doctype can only be inserted into a document"
+        }
+        if (type == NodeType.DOCUMENT) {
+            require(canBeDocumentChild(node, child)) {
+                "HierarchyRequestError: a document can only have a doctype followed by one element, and no text"
+            }
+        }
+    }
+
+    /** The conditions of the pre-insertion validity for inserting [node] into this Document. */
+    private fun canBeDocumentChild(node: TreeNode, child: TreeNode?): Boolean {
+        fun hasElement() = children.any { it.type == NodeType.ELEMENT }
+        val childIndex = if (child == null) children.size else children.indexOf(child)
+        return when (node.type) {
+            NodeType.TEXT, NodeType.CDATA_SECTION -> false
+
+            NodeType.DOCUMENT_FRAGMENT -> {
+                val elements = node.children.count { it.type == NodeType.ELEMENT }
+                node.children.none { it.type == NodeType.TEXT || it.type == NodeType.CDATA_SECTION } &&
+                    (elements == 0 || (elements == 1 && !hasElement() && !hasDoctypeFrom(childIndex)))
+            }
+
+            NodeType.ELEMENT -> !hasElement() && !hasDoctypeFrom(childIndex)
+
+            NodeType.DOCUMENT_TYPE -> children.none { it.type == NodeType.DOCUMENT_TYPE } &&
+                children.subList(0, childIndex).none { it.type == NodeType.ELEMENT }
+
+            else -> true
+        }
+    }
+
+    private fun hasDoctypeFrom(index: Int): Boolean =
+        children.subList(index, children.size).any { it.type == NodeType.DOCUMENT_TYPE }
+
+    /** Removes [child], which must be a child of this node. */
     public fun removeChild(child: TreeNode) {
         val oldRoot = root
         val document = nodeDocumentOfRoot(oldRoot)
@@ -357,6 +428,25 @@ public class TreeNode internal constructor(
         } finally {
             oldRoot.endMutation()
         }
+    }
+
+    /** Removes every child and returns them, without looking each one up as [removeChild] does. */
+    private fun removeAllChildren(): List<TreeNode> {
+        val removed = children.toList()
+        val oldRoot = root
+        val document = nodeDocumentOfRoot(oldRoot)
+        withMutationScope {
+            mutableChildren.clear()
+            for (child in removed) {
+                child.parent = null
+                child.rootNodeDocument = document
+            }
+            for (child in removed) {
+                formOwnerNodeRemoved(child, oldRoot)
+                selectNodeRemoved(child, oldRoot)
+            }
+        }
+        return removed
     }
 
     /**
