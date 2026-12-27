@@ -78,9 +78,8 @@ noScriptParser.parse("<noscript><p>Hi</noscript>").innerHtml(scriptingEnabled = 
 Helium builds the right tree in all 3,898
 [web-platform-tests](https://github.com/web-platform-tests/wpt/tree/master/html/syntax/parsing/resources) tree
 construction runs that don't need a JavaScript engine, and the right tokens in all 7,049
-[html5lib](https://github.com/html5lib/html5lib-tests) tokenizer runs. It
-reports different parse errors in 4 tokenizer runs and a different number of them in 140 tree construction runs,
-[each with a reason](CONTRIBUTING.md#conformance-tests).
+[html5lib](https://github.com/html5lib/html5lib-tests) tokenizer runs. It reports different parse errors
+in 4 tokenizer runs and a different number of them in 140 tree construction runs, [each with a reason](CONTRIBUTING.md#conformance-tests).
 
 It doesn't do CSS, selectors, rendering or scripts, and leaves out these parts of the parsing spec:
 

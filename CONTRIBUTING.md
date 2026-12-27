@@ -52,8 +52,8 @@ The tests record each known difference, with the reason:
 - [`KnownRoundTripDifferences`](html-parser/src/commonTest/kotlin/com/theakram/helium/treebuilder/KnownRoundTripDifferences.kt):
   175 of 3,904 trees change when they are serialized and parsed again, because of the spec's own rules
 
-If your change removes a difference, remove its entry. Adding an entry needs a quote from the spec that shows why the suite is
-wrong.
+If your change removes a difference, remove its entry. Adding an entry needs a quote from the spec that shows why the
+suite is wrong.
 
 The `scripted_*` tree construction tests only take part in the round trips, since their expected trees need a JavaScript
 engine. `xmlViolation.test` isn't run, since it tests a conversion to XML that Helium doesn't do.
