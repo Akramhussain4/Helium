@@ -30,14 +30,19 @@ import com.theakram.helium.util.asciiLowercase
 import com.theakram.helium.util.equalsAsciiCaseInsensitive
 
 /**
- * Tree node for HTML5 tree construction phase.
+ * A node of a parsed tree: a document, an element, text, a comment and so on, as [type] says.
+ *
+ * Create nodes with the companion object's functions, and change a tree with [appendChild], [insertBefore],
+ * [removeChild], [setAttribute], [removeAttribute] and their NS variants, which keep its links consistent. [children]
+ * and [attributes] are read-only views that reflect those changes: copy them with `toList()` to change the tree while
+ * going through them, and don't change them from Java or by casting them.
  *
  * Spec references:
  * - Tree construction: https://html.spec.whatwg.org/multipage/parsing.html#tree-construction
  * - DOM Node interface: https://dom.spec.whatwg.org/#interface-node
  * - Element interface: https://dom.spec.whatwg.org/#interface-element
  */
-public class TreeNode(
+public class TreeNode internal constructor(
     public val type: NodeType,
     public val namespace: String? = null,
     public val localName: String? = null,
@@ -45,14 +50,33 @@ public class TreeNode(
     public val publicId: String? = null,
     public val systemId: String? = null,
     data: String? = null,
-    public val attributes: MutableList<Attribute> = mutableListOf(),
-    public val children: MutableList<TreeNode> = mutableListOf(),
-    public var parent: TreeNode? = null,
-    public var quirksMode: QuirksMode? = null,
-    public var parserCannotChangeMode: Boolean = false,
-    public var isIframeSrcdoc: Boolean = false,
-    templateContent: TreeNode? = null
+    attributes: List<Attribute> = emptyList(),
+    quirksMode: QuirksMode? = null
 ) {
+    private val mutableAttributes: MutableList<Attribute> = attributes.toMutableList()
+    private val mutableChildren: MutableList<TreeNode> = mutableListOf()
+
+    /** An element's attributes, in the order they were added. */
+    public val attributes: List<Attribute>
+        get() = mutableAttributes
+
+    /** The node's children, in tree order. A template element's parsed contents are in [templateContent] instead. */
+    public val children: List<TreeNode>
+        get() = mutableChildren
+
+    /** The node's parent, or null if it has none. */
+    public var parent: TreeNode? = null
+        private set
+
+    /** Whether a document is in quirks mode, which its doctype decides. Null for other nodes. */
+    public var quirksMode: QuirksMode? = quirksMode
+        internal set
+
+    /** Spec: https://html.spec.whatwg.org/multipage/parsing.html#parser-cannot-change-the-mode-flag */
+    internal var parserCannotChangeMode: Boolean = false
+
+    /** Spec: https://html.spec.whatwg.org/multipage/iframe-embed-object.html#an-iframe-srcdoc-document */
+    internal var isIframeSrcdoc: Boolean = false
 
     /**
      * A template element's template contents, the document fragment its parsed children go in. Setting it makes this
@@ -62,15 +86,11 @@ public class TreeNode(
      * Spec: https://html.spec.whatwg.org/multipage/scripting.html#template-contents
      */
     public var templateContent: TreeNode? = null
-        set(value) {
+        internal set(value) {
             field?.let { if (it.host === this) it.host = null }
             field = value
             value?.host = this
         }
-
-    init {
-        this.templateContent = templateContent
-    }
 
     /**
      * The data while [appendData] appends to it, so that appending doesn't copy what is there each time. Only one of
@@ -174,8 +194,7 @@ public class TreeNode(
     /**
      * The form element this form-associated element is associated with, or null. The parser associates elements with
      * the form element pointer as it creates them, and inserting and removing nodes, changing a form attribute and
-     * changing IDs reset it, as the HTML spec says, when made through TreeNode's methods rather than by changing
-     * [children], [attributes] or [parent] directly or passing children to the constructor.
+     * changing IDs reset it, as the HTML spec says, when made through TreeNode's methods.
      *
      * Spec: https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-owner
      */
@@ -315,7 +334,7 @@ public class TreeNode(
         try {
             newChild.parent?.removeChild(newChild)
             val index = if (reference == null) children.size else children.indexOf(reference)
-            children.add(index, newChild)
+            mutableChildren.add(index, newChild)
             newChild.parent = this
             formOwnerNodeInserted(newChild)
             selectNodeInserted(newChild)
@@ -330,7 +349,7 @@ public class TreeNode(
         require(child.parent === this) { "Node is not a child of this node" }
         oldRoot.mutationDepth++
         try {
-            children.remove(child)
+            mutableChildren.remove(child)
             child.parent = null
             child.rootNodeDocument = document
             formOwnerNodeRemoved(child, oldRoot)
@@ -480,7 +499,7 @@ public class TreeNode(
         val index = attributeIndexByName(qualifiedName)
         if (index != -1) {
             val old = attributes[index]
-            attributes[index] = old.copy(value = value)
+            mutableAttributes[index] = old.copy(value = value)
             attributeChanged(old.namespace, old.localName, old.value, value)
             return
         }
@@ -513,7 +532,7 @@ public class TreeNode(
         val index = attributeIndexByNamespace(namespace, localName)
         if (index != -1) {
             val old = attributes[index]
-            attributes[index] = old.copy(value = value)
+            mutableAttributes[index] = old.copy(value = value)
             attributeChanged(old.namespace, old.localName, old.value, value)
         } else {
             val attributeNamespace = namespace?.ifEmpty { null }
@@ -529,8 +548,33 @@ public class TreeNode(
      * Spec: https://dom.spec.whatwg.org/#concept-element-attributes-append
      */
     internal fun appendAttribute(attribute: Attribute) {
-        attributes.add(attribute)
+        mutableAttributes.add(attribute)
         attributeChanged(attribute.namespace, attribute.localName, null, attribute.value)
+    }
+
+    /**
+     * Removes the first attribute whose qualified name is [qualifiedName], if there is one. On an HTML element the name
+     * is ASCII lowercased first.
+     *
+     * Spec: https://dom.spec.whatwg.org/#dom-element-removeattribute
+     */
+    public fun removeAttribute(qualifiedName: String) {
+        removeAttributeAt(attributeIndexByName(qualifiedName))
+    }
+
+    /**
+     * Removes the attribute in [namespace] with [localName], if there is one.
+     *
+     * Spec: https://dom.spec.whatwg.org/#dom-element-removeattributens
+     */
+    public fun removeAttributeNS(namespace: String?, localName: String) {
+        removeAttributeAt(attributeIndexByNamespace(namespace, localName))
+    }
+
+    private fun removeAttributeAt(index: Int) {
+        if (index == -1) return
+        val removed = mutableAttributes.removeAt(index)
+        attributeChanged(removed.namespace, removed.localName, removed.value, null)
     }
 
     /** The attribute change steps Helium models. */
@@ -601,13 +645,13 @@ public class TreeNode(
 
     /**
      * This node and its descendants in the html5lib tree format, for debugging and tests: a line per node, attribute
-     * and template contents, starting with "| " and two spaces per level of nesting, after the first [depth] levels.
+     * and template contents, starting with "| " and two spaces per level of nesting.
      */
-    public fun toTreeString(depth: Int = 0): String {
+    public fun toTreeString(): String {
         val result = StringBuilder()
         // The nodes left to write, each with its depth, so that deep trees don't recurse
         val pending = ArrayDeque<Pair<TreeNode, Int>>()
-        pending.addLast(this to depth)
+        pending.addLast(this to 0)
         while (pending.isNotEmpty()) {
             val (node, nodeDepth) = pending.removeLast()
             result.startTreeLine(nodeDepth).append(node.treeStringLabel())
@@ -700,7 +744,7 @@ public class TreeNode(
                 namespace = namespace,
                 localName = localName,
                 prefix = prefix,
-                attributes = attributes.toMutableList()
+                attributes = attributes
             )
             // Per spec, template elements have a content property that is a DocumentFragment
             if (namespace == Namespaces.HTML && localName == "template") {

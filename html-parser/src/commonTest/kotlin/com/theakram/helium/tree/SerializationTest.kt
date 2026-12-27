@@ -265,7 +265,7 @@ class SerializationTest {
     @Test
     fun `an attribute in the empty namespace has no namespace`() {
         val p = element("p")
-        p.attributes.add(Attribute(namespace = "", prefix = "q", localName = "x", value = "1"))
+        p.appendAttribute(Attribute(namespace = "", prefix = "q", localName = "x", value = "1"))
         assertEquals("<p x=\"1\"></p>", p.outerHtml())
     }
 

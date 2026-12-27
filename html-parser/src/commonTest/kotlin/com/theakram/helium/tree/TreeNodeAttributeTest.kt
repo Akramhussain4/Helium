@@ -110,4 +110,37 @@ internal class TreeNodeAttributeTest {
 
         assertEquals(listOf("a:b" to "1", "a:b:c" to "3"), div.attributes.map { it.name to it.value })
     }
+
+    @Test
+    fun `removeAttribute matches names as the DOM does`() {
+        val html = TreeNode.createElement("div", attributes = listOf(Attribute(localName = "onclick", value = "1")))
+        html.removeAttribute("other")
+        assertEquals(1, html.attributes.size)
+        html.removeAttribute("onClick")
+        assertEquals(emptyList(), html.attributes)
+
+        val svg = TreeNode.createElement("svg", Namespaces.SVG)
+        svg.setAttributeNS(Namespaces.XLINK, "xlink:href", "x")
+        svg.setAttribute("viewBox", "0")
+        svg.removeAttribute("viewbox")
+        svg.removeAttributeNS(null, "href")
+        assertEquals(2, svg.attributes.size)
+        svg.removeAttributeNS(Namespaces.XLINK, "href")
+        svg.removeAttribute("viewBox")
+        assertEquals(emptyList(), svg.attributes)
+    }
+
+    @Test
+    fun `removing a form attribute resets the form owner`() {
+        val form = TreeNode.createElement("form", attributes = listOf(Attribute(localName = "id", value = "f")))
+        val input = TreeNode.createElement("input", attributes = listOf(Attribute(localName = "form", value = "f")))
+        val document = TreeNode.createDocument()
+        val html = TreeNode.createElement("html")
+        document.appendChild(html)
+        html.appendChild(form)
+        html.appendChild(input)
+        assertEquals(form, input.formOwner)
+        input.removeAttribute("form")
+        assertEquals(null, input.formOwner)
+    }
 }
