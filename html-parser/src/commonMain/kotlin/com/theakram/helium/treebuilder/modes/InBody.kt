@@ -355,7 +355,7 @@ internal object InBody : InsertionMode {
         treeBuilder.parseError()
 
         val stack = treeBuilder.elementStack
-        if (stack.any { InBodyHelpers.isHtmlElement(it, "template") }) {
+        if (treeBuilder.hasOpenHtmlElement("template")) {
             return continueInCurrentMode()
         }
 
@@ -384,7 +384,7 @@ internal object InBody : InsertionMode {
         val stack = treeBuilder.elementStack
         if (stack.size == 1 ||
             !InBodyHelpers.isHtmlElement(stack[1], "body") ||
-            stack.any { InBodyHelpers.isHtmlElement(it, "template") }
+            treeBuilder.hasOpenHtmlElement("template")
         ) {
             return continueInCurrentMode()
         }

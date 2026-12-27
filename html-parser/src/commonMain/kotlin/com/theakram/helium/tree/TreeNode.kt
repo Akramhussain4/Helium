@@ -245,6 +245,12 @@ public class TreeNode(
      * Spec: https://dom.spec.whatwg.org/#concept-tree-host-including-inclusive-ancestor
      */
     internal fun isHostIncludingInclusiveAncestorOf(node: TreeNode): Boolean {
+        // With nothing inside it, a node is only an ancestor of itself and its empty template contents. That spares
+        // the walk up for every new element the parser inserts, which would make deep nesting quadratic.
+        val contents = templateContent
+        if (children.isEmpty() && contents?.children.isNullOrEmpty()) {
+            return node === this || (contents != null && node === contents && contents.host === this)
+        }
         var current: TreeNode? = node
         while (current != null) {
             if (current === this) return true
@@ -295,14 +301,8 @@ public class TreeNode(
      * Spec: https://dom.spec.whatwg.org/#concept-node-pre-insert
      */
     public fun insertBefore(newChild: TreeNode, referenceChild: TreeNode?) {
-        // "If node is a host-including inclusive ancestor of parent, then throw a HierarchyRequestError". A node with
-        // no children or template contents can only be an ancestor of itself, which spares the walk up for every new
-        // element the parser inserts.
-        if (newChild.children.isEmpty() && newChild.templateContent == null) {
-            require(newChild !== this) { HIERARCHY_REQUEST_ERROR }
-        } else {
-            require(!newChild.isHostIncludingInclusiveAncestorOf(this)) { HIERARCHY_REQUEST_ERROR }
-        }
+        // "If node is a host-including inclusive ancestor of parent, then throw a HierarchyRequestError"
+        require(!newChild.isHostIncludingInclusiveAncestorOf(this)) { HIERARCHY_REQUEST_ERROR }
         require(referenceChild == null || referenceChild.parent === this) {
             "Reference child is not a child of this node"
         }
@@ -600,77 +600,69 @@ public class TreeNode(
         HtmlSerializer(scriptingEnabled).serializeNode(this)
 
     /**
-     * Serialize to html5lib tree format for testing.
-     * Format: "| " + "  " per nesting level + node representation
+     * This node and its descendants in the html5lib tree format, for debugging and tests: a line per node, attribute
+     * and template contents, starting with "| " and two spaces per level of nesting, after the first [depth] levels.
      */
     public fun toTreeString(depth: Int = 0): String {
-        val indent = "| " + "  ".repeat(depth)
-        val nodeRepr = when (type) {
-            NodeType.DOCUMENT -> "#document"
-            NodeType.DOCUMENT_TYPE -> {
-                val hasPublic = !publicId.isNullOrEmpty()
-                val hasSystem = !systemId.isNullOrEmpty()
-
-                when {
-                    !hasPublic && !hasSystem -> "<!DOCTYPE $localName>"
-                    else -> {
-                        val pub = publicId ?: ""
-                        val sys = systemId ?: ""
-                        "<!DOCTYPE $localName \"$pub\" \"$sys\">"
-                    }
-                }
-            }
-            NodeType.ELEMENT -> {
-                val namespacePrefix = when (namespace) {
-                    Namespaces.SVG -> "svg "
-                    Namespaces.MATHML -> "math "
-                    else -> ""
-                }
-                "<$namespacePrefix$name>"
-            }
-            NodeType.TEXT -> "\"$data\""
-            NodeType.COMMENT -> "<!-- $data -->"
-            NodeType.PROCESSING_INSTRUCTION -> "<?$name $data?>"
-            NodeType.CDATA_SECTION -> "<![CDATA[$data]]>"
-            NodeType.DOCUMENT_FRAGMENT -> "#document-fragment"
-        }
-
         val result = StringBuilder()
-        result.append(indent + nodeRepr)
+        // The nodes left to write, each with its depth, so that deep trees don't recurse
+        val pending = ArrayDeque<Pair<TreeNode, Int>>()
+        pending.addLast(this to depth)
+        while (pending.isNotEmpty()) {
+            val (node, nodeDepth) = pending.removeLast()
+            result.startTreeLine(nodeDepth).append(node.treeStringLabel())
 
-        if (type == NodeType.ELEMENT && attributes.isNotEmpty()) {
-            // Sorted by the printed name, as html5lib-tests expects
-            val namedAttrs = attributes.map { attr ->
-                val attrName = if (attr.prefix != null) {
-                    "${attr.prefix} ${attr.localName}"
-                } else {
-                    attr.localName
+            if (node.type == NodeType.ELEMENT) {
+                // Sorted by the printed name, as html5lib-tests expects
+                node.attributes
+                    .map { (if (it.prefix != null) "${it.prefix} ${it.localName}" else it.localName) to it.value }
+                    .sortedBy { it.first }
+                    .forEach { (name, value) ->
+                        result.startTreeLine(nodeDepth + 1).append(name).append("=\"").append(value).append('"')
+                    }
+            }
+
+            // The last one added is written first, so a template's contents come before its children
+            for (index in node.children.indices.reversed()) pending.addLast(node.children[index] to nodeDepth + 1)
+            val contents = node.templateContent
+            if (node.isTemplate && contents != null) {
+                result.startTreeLine(nodeDepth + 1).append("content")
+                for (index in contents.children.indices.reversed()) {
+                    pending.addLast(contents.children[index] to nodeDepth + 2)
                 }
-                attrName to attr
-            }.sortedBy { it.first }
-            for ((attrName, attr) in namedAttrs) {
-                result.append("\n")
-                val attrIndent = "| " + "  ".repeat(depth + 1)
-                result.append("$attrIndent$attrName=\"${attr.value}\"")
             }
-        }
-
-        // For template elements, render the content document fragment
-        if (isTemplate && templateContent != null) {
-            result.append("\n")
-            val contentIndent = "| " + "  ".repeat(depth + 1)
-            result.append("${contentIndent}content")
-            for (child in templateContent!!.children) {
-                result.append("\n")
-                result.append(child.toTreeString(depth + 2).trimEnd())
-            }
-        }
-
-        for (child in children) {
-            result.append("\n")
-            result.append(child.toTreeString(depth + 1).trimEnd())
         }
         return result.toString()
+    }
+
+    private fun StringBuilder.startTreeLine(depth: Int): StringBuilder {
+        if (isNotEmpty()) append('\n')
+        append("| ")
+        repeat(depth) { append("  ") }
+        return this
+    }
+
+    private fun treeStringLabel(): String = when (type) {
+        NodeType.DOCUMENT -> "#document"
+        NodeType.DOCUMENT_TYPE ->
+            if (publicId.isNullOrEmpty() && systemId.isNullOrEmpty()) {
+                "<!DOCTYPE $localName>"
+            } else {
+                "<!DOCTYPE $localName \"${publicId.orEmpty()}\" \"${systemId.orEmpty()}\">"
+            }
+        NodeType.ELEMENT -> {
+            val namespacePrefix = when (namespace) {
+                Namespaces.SVG -> "svg "
+                Namespaces.MATHML -> "math "
+                else -> ""
+            }
+            "<$namespacePrefix$name>"
+        }
+        NodeType.TEXT -> "\"$data\""
+        NodeType.COMMENT -> "<!-- $data -->"
+        NodeType.PROCESSING_INSTRUCTION -> "<?$name $data?>"
+        NodeType.CDATA_SECTION -> "<![CDATA[$data]]>"
+        NodeType.DOCUMENT_FRAGMENT -> "#document-fragment"
     }
 
     public companion object {

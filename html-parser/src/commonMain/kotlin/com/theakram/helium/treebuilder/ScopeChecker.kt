@@ -69,6 +69,7 @@ internal class ScopeChecker(private val stack: StackOfOpenElements) {
     }
 
     private fun hasTagNameInScopeWithBoundaries(tagName: String, boundaries: Set<String>): Boolean {
+        if (!stack.hasHtmlElement(tagName)) return false
         for (i in stack.lastIndex downTo 0) {
             val element = stack[i]
             val elementName = element.localName

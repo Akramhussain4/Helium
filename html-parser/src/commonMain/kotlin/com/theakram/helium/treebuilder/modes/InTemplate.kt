@@ -75,10 +75,7 @@ internal object InTemplate : InsertionMode {
             }
 
             is Token.EOF -> {
-                val hasTemplate = treeBuilder.elementStack.any {
-                    it.namespace == Namespaces.HTML && it.localName == "template"
-                }
-                if (!hasTemplate) {
+                if (!treeBuilder.hasOpenHtmlElement("template")) {
                     // If there is no template element on the stack of open elements, then stop parsing.
                     // (fragment case)
                     return stopParsing()

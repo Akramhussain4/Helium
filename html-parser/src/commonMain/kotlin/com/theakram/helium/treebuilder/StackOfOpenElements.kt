@@ -37,6 +37,28 @@ internal class StackOfOpenElements {
 
     private val elements = mutableListOf<TreeNode>()
 
+    /**
+     * How many HTML elements with each tag name are on the stack, so that looking for one that isn't there, as most
+     * start tags do for a p element in button scope, needn't go through the whole stack.
+     */
+    private val htmlElementCounts = HashMap<String, Int>()
+
+    /** Whether the stack has an HTML element whose tag name is [tagName]. */
+    fun hasHtmlElement(tagName: String): Boolean = tagName in htmlElementCounts
+
+    private fun countAdded(element: TreeNode) {
+        val name = element.localName
+        if (name == null || element.namespace != Namespaces.HTML) return
+        htmlElementCounts[name] = (htmlElementCounts[name] ?: 0) + 1
+    }
+
+    private fun countRemoved(element: TreeNode) {
+        val name = element.localName
+        if (name == null || element.namespace != Namespaces.HTML) return
+        val count = htmlElementCounts[name] ?: return
+        if (count == 1) htmlElementCounts.remove(name) else htmlElementCounts[name] = count - 1
+    }
+
     val currentNode: TreeNode?
         get() = elements.lastOrNull()
 
@@ -49,9 +71,11 @@ internal class StackOfOpenElements {
 
     fun push(element: TreeNode) {
         elements.add(element)
+        countAdded(element)
     }
 
     fun pop(): TreeNode? = elements.removeLastOrNull()?.also { popped ->
+        countRemoved(popped)
         // "When an option element option is popped off the stack of open elements of an HTML parser or XML parser,
         // update descendant selectedcontent elements for an option given option."
         // (https://html.spec.whatwg.org/multipage/form-elements.html#the-option-element)
@@ -80,9 +104,10 @@ internal class StackOfOpenElements {
         }
     }
 
-    operator fun contains(element: TreeNode): Boolean = elements.contains(element)
+    operator fun contains(element: TreeNode): Boolean = indexOf(element) >= 0
 
-    fun indexOf(element: TreeNode): Int = elements.indexOf(element)
+    // An element is on the stack at most once, and the ones looked for are mostly near the current node
+    fun indexOf(element: TreeNode): Int = elements.lastIndexOf(element)
 
     fun indexOfLastTagName(tagName: String): Int {
         return elements.indexOfLast {
@@ -91,15 +116,18 @@ internal class StackOfOpenElements {
     }
 
     fun insertAfter(afterElement: TreeNode, newElement: TreeNode) {
-        val index = elements.indexOf(afterElement)
+        val index = indexOf(afterElement)
         require(index >= 0) { "Element not found in stack" }
         elements.add(index + 1, newElement)
+        countAdded(newElement)
     }
 
     fun replace(oldElement: TreeNode, newElement: TreeNode): Boolean {
-        val index = elements.indexOf(oldElement)
+        val index = indexOf(oldElement)
         return if (index >= 0) {
             elements[index] = newElement
+            countRemoved(oldElement)
+            countAdded(newElement)
             true
         } else {
             false
@@ -111,17 +139,17 @@ internal class StackOfOpenElements {
         return elements.findLast(predicate)
     }
 
-    inline fun any(predicate: (TreeNode) -> Boolean): Boolean = elements.any(predicate)
-
     inline fun indexOfLast(predicate: (TreeNode) -> Boolean): Int = elements.indexOfLast(predicate)
 
     operator fun get(index: Int): TreeNode = elements[index]
 
-    operator fun set(index: Int, element: TreeNode) {
-        elements[index] = element
+    fun remove(element: TreeNode): Boolean {
+        val index = indexOf(element)
+        if (index < 0) return false
+        elements.removeAt(index)
+        countRemoved(element)
+        return true
     }
-
-    fun remove(element: TreeNode): Boolean = elements.remove(element)
 
     /**
      * The stack as a read-only list, from the topmost element (the html element) to the current node, without copying
@@ -135,6 +163,7 @@ internal class StackOfOpenElements {
 
     fun clear() {
         elements.clear()
+        htmlElementCounts.clear()
     }
 
     override fun toString(): String {

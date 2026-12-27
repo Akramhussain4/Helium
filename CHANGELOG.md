@@ -38,6 +38,12 @@ All notable changes to this project are documented here. The format is based on
 - `ParseError.code` is nullable (breaking): the spec gives most tree construction parse errors no dedicated code, so
   theirs is null
 
+### Fixed
+
+- Deeply nested markup parses in time proportional to its length for common elements, instead of quadratic time:
+  20,000 nested `<div>` elements took seconds
+- `TreeNode.toTreeString` no longer overflows the stack on deeply nested trees
+
 ## [0.1.0]
 
 First release.
