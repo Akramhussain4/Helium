@@ -214,6 +214,8 @@ internal class OpenElementRanks {
     /** A MathML or SVG element in the special category. Those are also the ones every scope but table scope ends at. */
     fun lastForeignSpecial(): Int = foreignSpecial.lastOrMinusOne()
 
+    fun lastSpecial(): Int = maxOf(lastSpecialExceptAddressDivOrP(), lastHtml(ADDRESS_DIV_P))
+
     fun lastSpecialExceptAddressDivOrP(): Int = specialExceptAddressDivOrP.lastOrMinusOne()
 
     companion object {

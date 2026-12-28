@@ -42,7 +42,7 @@ internal class SlowInputTest {
         assertEquals(expected, parser.errors.size)
     }
 
-    // Each count includes one error for the elements still open at the end of the file
+    // A count includes one error if elements that must be closed are still open at the end of the file
 
     @Test
     fun `heading end tags without an open heading are ignored in linear time`() =
@@ -68,6 +68,35 @@ internal class SlowInputTest {
     @Test
     fun `text in many blocks in a formatting element parses in linear time`() =
         assertErrorCount(1, "<b>" + "<div>".repeat(COUNT) + "x".repeat(3 * COUNT))
+
+    @Test
+    fun `li start tags whose li is beyond another special element parse in linear time`() =
+        assertErrorCount(1, "<li><ul>" + "<div>".repeat(COUNT) + "<li></li>".repeat(COUNT))
+
+    @Test
+    fun `dd start tags whose dd is beyond another special element parse in linear time`() =
+        assertErrorCount(1, "<dd><dl>" + "<div>".repeat(COUNT) + "<dd></dd>".repeat(COUNT))
+
+    @Test
+    fun `end tags whose element is beyond a special element are ignored in linear time`() =
+        assertErrorCount(COUNT + 1, "<x><div>" + "<span>".repeat(COUNT) + "</x>".repeat(COUNT))
+
+    @Test
+    fun `tables in many blocks reset the insertion mode in linear time`() =
+        assertErrorCount(1, "<div>".repeat(COUNT) + "<table></table>".repeat(COUNT))
+
+    @Test
+    fun `body end tags in many open elements parse in linear time`() =
+        // An rt element can be open at the end of the body, but each is an error here since it isn't in a ruby element,
+        // and so is each end tag but the first, since it comes after the body
+        assertErrorCount(2 * COUNT - 1, "<rt>".repeat(COUNT) + "</body>".repeat(COUNT))
+
+    @Test
+    fun `html start tags that each add an attribute parse in linear time`() {
+        val html = (0 until COUNT).joinToString("") { "<html a$it>" }
+        val root = HTMLParser().parse(html).findChildElement("html")!!
+        assertEquals(List(COUNT) { "a$it" }, root.attributes.map { it.localName })
+    }
 
     private companion object {
         const val COUNT = 100_000

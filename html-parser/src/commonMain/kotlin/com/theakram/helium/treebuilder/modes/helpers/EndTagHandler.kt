@@ -9,7 +9,6 @@ package com.theakram.helium.treebuilder.modes.helpers
 
 import com.theakram.helium.treebuilder.InsertionModeTransition
 import com.theakram.helium.treebuilder.TreeBuilder
-import com.theakram.helium.treebuilder.TreeConstructionConstants
 import com.theakram.helium.treebuilder.continueInCurrentMode
 import com.theakram.helium.treebuilder.modes.AfterBody
 import com.theakram.helium.treebuilder.reprocessIn
@@ -47,35 +46,28 @@ internal object EndTagHandler {
      * Spec: https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody
      */
     fun handleAnyOtherEndTag(treeBuilder: TreeBuilder, tagName: String): InsertionModeTransition {
-        // Without such an element, the steps below only reach one in the special category, if just the html element
-        if (!treeBuilder.hasOpenHtmlElement(tagName)) {
+        // Steps 1, 4 and 5 go up the stack from the current node until step 2 or 3 applies. Comparing where the last
+        // element of each kind is spares going up it.
+        val rank = treeBuilder.openElementRanks.lastHtml(tagName)
+
+        // Step 3. The html element is in the special category, so this applies to that one if to no other before it.
+        if (rank < treeBuilder.openElementRanks.lastSpecial()) {
             treeBuilder.parseError()
             return continueInCurrentMode()
         }
 
-        // Steps 1, 4 and 5: Initialize node to be the current node, then set it to the previous entry each time round
-        for (node in treeBuilder.elementStack.asReversed()) {
-            // Step 2:
-            if (InBodyHelpers.isHtmlElement(node, tagName)) {
-                // Step 2.1:
-                InBodyHelpers.generateImpliedEndTags(treeBuilder, except = tagName)
+        // Step 2:
+        val node = treeBuilder.elementStack[treeBuilder.openElementIndexOfRank(rank)]
+        // Step 2.1:
+        InBodyHelpers.generateImpliedEndTags(treeBuilder, except = tagName)
 
-                // Step 2.2:
-                if (node !== treeBuilder.currentNode) {
-                    treeBuilder.parseError()
-                }
-
-                // Step 2.3:
-                treeBuilder.popUntilElement(node)
-                return continueInCurrentMode()
-            }
-
-            // Step 3:
-            if (TreeConstructionConstants.isSpecialElement(node)) {
-                treeBuilder.parseError()
-                return continueInCurrentMode()
-            }
+        // Step 2.2:
+        if (node !== treeBuilder.currentNode) {
+            treeBuilder.parseError()
         }
-        error("The html element at the top of the stack of open elements is in the special category")
+
+        // Step 2.3:
+        treeBuilder.popUntilElement(node)
+        return continueInCurrentMode()
     }
 }

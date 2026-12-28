@@ -366,11 +366,7 @@ internal object InBody : InsertionMode {
         // Step 2.2: "If htmlElement does not have an attribute whose name is attribute's name, then add attribute's
         // name and its corresponding value to htmlElement." Token attributes have no namespace or prefix, so their
         // name is their local name.
-        token.attributes.forEach { (name, value) ->
-            if (htmlElement.attributes.none { it.namespace == null && it.localName == name }) {
-                htmlElement.appendAttribute(Attribute(localName = name, value = value))
-            }
-        }
+        treeBuilder.addMissingAttributes(htmlElement, token.attributes)
         return continueInCurrentMode()
     }
 
@@ -398,11 +394,7 @@ internal object InBody : InsertionMode {
         // Step 3.2: "If bodyElement does not have an attribute whose name is attribute's name, then add attribute's
         // name and its corresponding value to bodyElement." Token attributes have no namespace or prefix, so their
         // name is their local name.
-        token.attributes.forEach { (name, value) ->
-            if (bodyElement.attributes.none { it.namespace == null && it.localName == name }) {
-                bodyElement.appendAttribute(Attribute(localName = name, value = value))
-            }
-        }
+        treeBuilder.addMissingAttributes(bodyElement, token.attributes)
         return continueInCurrentMode()
     }
 

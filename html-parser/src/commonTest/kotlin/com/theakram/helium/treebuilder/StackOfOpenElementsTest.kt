@@ -64,6 +64,7 @@ internal class StackOfOpenElementsTest {
         }
 
         val isSpecial = TreeConstructionConstants::isSpecialElement
+        assertEquals(elements.indexOfLast(isSpecial), stack.indexOfRank(ranks.lastSpecial()))
         assertEquals(
             elements.indexOfLast { isSpecial(it) && !(isHtml(it) && it.localName in setOf("address", "div", "p")) },
             stack.indexOfRank(ranks.lastSpecialExceptAddressDivOrP())
