@@ -181,14 +181,16 @@ public class TreeNode internal constructor(
         get() = nodeDocumentOfRoot(root)
 
     private fun nodeDocumentOfRoot(root: TreeNode): TreeNode? {
-        val host = root.host
-        return when {
-            root.type == NodeType.DOCUMENT -> root
-            root.rootNodeDocument != null -> root.rootNodeDocument
-            // Template contents keep the document they were created for, even if the template is given new ones
-            host != null -> appropriateTemplateContentsOwnerDocument(host.nodeDocument)
-            else -> null
+        // Go up through the hosts in a loop, so that nested templates don't recurse, until a root is a document, was
+        // left with one or has no host
+        var outermost = root
+        while (outermost.type != NodeType.DOCUMENT && outermost.rootNodeDocument == null) {
+            outermost = outermost.host?.root ?: break
         }
+        val document = if (outermost.type == NodeType.DOCUMENT) outermost else outermost.rootNodeDocument
+        // Template contents belong to the inert document of the document their template is in. Templates in them use
+        // that same inert document for their own contents, however deep they are nested.
+        return if (outermost === root) document else appropriateTemplateContentsOwnerDocument(document)
     }
 
     /**
