@@ -29,12 +29,16 @@ import com.theakram.helium.util.appendUnicode
 import com.theakram.helium.tokenization.Token
 import com.theakram.helium.tokenization.Tokenizer
 import com.theakram.helium.tokenization.util.IS
+import com.theakram.helium.tokenization.util.OrdinaryCharacters
 import com.theakram.helium.util.Chars
 
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#rcdata-state
  */
 internal data object RCData : TokenizationState {
+
+    private val ordinaryCharacters = OrdinaryCharacters(otherEntries = "&<")
+
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.IS(Chars.Ampersand) -> {
@@ -57,6 +61,7 @@ internal data object RCData : TokenizationState {
 
             else -> {
                 tokenizer.emitToken(Token.Character(codePoint))
+                tokenizer.emitRun(ordinaryCharacters)
                 continueInCurrentState()
             }
         }

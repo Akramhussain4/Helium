@@ -28,6 +28,7 @@ package com.theakram.helium.tokenization.states
 import com.theakram.helium.util.appendUnicode
 import com.theakram.helium.tokenization.Tokenizer
 import com.theakram.helium.tokenization.util.IS
+import com.theakram.helium.tokenization.util.OrdinaryCharacters
 import com.theakram.helium.util.Chars
 import com.theakram.helium.util.isAsciiUpperAlpha
 import com.theakram.helium.util.isWhiteSpace
@@ -36,6 +37,11 @@ import com.theakram.helium.util.isWhiteSpace
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#attribute-name-state
  */
 internal data object AttributeName : TokenizationState {
+
+    private val ordinaryCharacters = OrdinaryCharacters(
+        otherEntries = OrdinaryCharacters.WHITESPACE + "/>=\"'<" + OrdinaryCharacters.ASCII_UPPER_ALPHAS
+    )
+
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.IS(Chars.Solidus, Chars.GreaterThan) || codePoint.isWhiteSpace() || codePoint == -1 -> {
@@ -67,6 +73,7 @@ internal data object AttributeName : TokenizationState {
 
             else -> {
                 tokenizer.currentAttributeName.appendUnicode(codePoint)
+                tokenizer.appendRun(ordinaryCharacters, tokenizer.currentAttributeName)
                 switchTo(this)
             }
         }

@@ -30,11 +30,15 @@ import com.theakram.helium.util.Chars
 import com.theakram.helium.tokenization.Token
 import com.theakram.helium.tokenization.Tokenizer
 import com.theakram.helium.tokenization.util.IS
+import com.theakram.helium.tokenization.util.OrdinaryCharacters
 
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#attribute-value-(single-quoted)-state
  */
 internal data object AttributeValueSingleQuoted : TokenizationState {
+
+    private val ordinaryCharacters = OrdinaryCharacters(otherEntries = "'&")
+
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.IS(Chars.Apostrophe) -> switchTo(AfterAttributeValueQuoted)
@@ -58,6 +62,7 @@ internal data object AttributeValueSingleQuoted : TokenizationState {
 
             else -> {
                 tokenizer.currentAttributeValue.appendUnicode(codePoint)
+                tokenizer.appendRun(ordinaryCharacters, tokenizer.currentAttributeValue)
                 switchTo(this)
             }
         }

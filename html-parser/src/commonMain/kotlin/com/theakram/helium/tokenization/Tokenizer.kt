@@ -34,6 +34,7 @@ import com.theakram.helium.tokenization.states.RCData
 import com.theakram.helium.tokenization.states.RawText
 import com.theakram.helium.tokenization.states.ScriptData
 import com.theakram.helium.tokenization.states.TokenizationState
+import com.theakram.helium.tokenization.util.OrdinaryCharacters
 import com.theakram.helium.treebuilder.TokenizerStateType
 import com.theakram.helium.util.Chars
 import com.theakram.helium.util.codePointAt
@@ -139,6 +140,42 @@ internal class Tokenizer(
     /** Emits [token], which is not a tag token: those are emitted with [switchToDataStateAndEmitCurrentTag]. */
     fun emitToken(token: Token) {
         onTokenEmitted(token)
+    }
+
+    /**
+     * Consumes the run of [ordinary] characters after the current input character and appends it to [builder], as the
+     * current state would one character at a time.
+     */
+    fun appendRun(ordinary: OrdinaryCharacters, builder: StringBuilder) {
+        val start = currentPosition + currentCharacterLength
+        val end = ordinary.endOfRun(htmlBuffer, start)
+        if (end == start) return
+        // Appending part of the input at once can make the text keep all of the input in memory on JS
+        for (index in start until end) {
+            builder.append(htmlBuffer[index])
+        }
+        currentPosition = end - 1
+        currentCharacterLength = 1
+        // Ordinary characters are not parse errors in the input stream
+        checkedPosition = end
+    }
+
+    /**
+     * Consumes the run of [ordinary] characters after the current input character and emits each one as a character
+     * token, as the current state would one character at a time. Tree construction only switches the tokenizer to
+     * another state for a start tag, so the state stays the same during the run.
+     */
+    fun emitRun(ordinary: OrdinaryCharacters) {
+        val start = currentPosition + currentCharacterLength
+        val end = ordinary.endOfRun(htmlBuffer, start)
+        if (end == start) return
+        currentCharacterLength = 1
+        checkedPosition = end
+        for (position in start until end) {
+            // Tree construction reports its errors at the current position
+            currentPosition = position
+            onTokenEmitted(Token.Character(htmlBuffer[position].code))
+        }
     }
 
     /**

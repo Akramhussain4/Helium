@@ -29,12 +29,15 @@ import com.theakram.helium.util.appendUnicode
 import com.theakram.helium.tokenization.Token
 import com.theakram.helium.tokenization.Tokenizer
 import com.theakram.helium.tokenization.util.IS
+import com.theakram.helium.tokenization.util.OrdinaryCharacters
 import com.theakram.helium.util.Chars
 
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#comment-state
  */
 internal data object Comment : TokenizationState {
+
+    private val ordinaryCharacters = OrdinaryCharacters(otherEntries = "<-")
 
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
@@ -60,6 +63,7 @@ internal data object Comment : TokenizationState {
 
             else -> {
                 tokenizer.currentCommentData.appendUnicode(codePoint)
+                tokenizer.appendRun(ordinaryCharacters, tokenizer.currentCommentData)
                 switchTo(Comment)
             }
         }
