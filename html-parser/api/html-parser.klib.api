@@ -123,6 +123,7 @@ final class com.theakram.helium.tree/TreeNode { // com.theakram.helium.tree/Tree
     final fun setAttribute(kotlin/String, kotlin/String) // com.theakram.helium.tree/TreeNode.setAttribute|setAttribute(kotlin.String;kotlin.String){}[0]
     final fun setAttributeNS(kotlin/String?, kotlin/String, kotlin/String) // com.theakram.helium.tree/TreeNode.setAttributeNS|setAttributeNS(kotlin.String?;kotlin.String;kotlin.String){}[0]
     final fun setAttributeNS(kotlin/String?, kotlin/String?, kotlin/String, kotlin/String) // com.theakram.helium.tree/TreeNode.setAttributeNS|setAttributeNS(kotlin.String?;kotlin.String?;kotlin.String;kotlin.String){}[0]
+    final fun toString(): kotlin/String // com.theakram.helium.tree/TreeNode.toString|toString(){}[0]
     final fun toTreeString(): kotlin/String // com.theakram.helium.tree/TreeNode.toTreeString|toTreeString(){}[0]
 
     final object Companion { // com.theakram.helium.tree/TreeNode.Companion|null[0]
