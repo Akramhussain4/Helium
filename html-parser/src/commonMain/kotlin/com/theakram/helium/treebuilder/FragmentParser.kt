@@ -25,6 +25,7 @@
 
 package com.theakram.helium.treebuilder
 
+import com.theakram.helium.ParserLimits
 import com.theakram.helium.tokenization.Token
 import com.theakram.helium.tokenization.Tokenizer
 import com.theakram.helium.tree.Namespaces
@@ -53,7 +54,8 @@ internal object FragmentParser {
         input: String,
         scriptingMode: ScriptingMode = ScriptingMode.INERT,
         isContextDocumentScriptingDisabled: Boolean = false,
-        onParseError: (code: String?, position: Int) -> Unit = { _, _ -> }
+        onParseError: (code: String?, position: Int) -> Unit = { _, _ -> },
+        limits: ParserLimits = ParserLimits()
     ): TreeNode {
         // Step 1:
         check(scriptingMode == ScriptingMode.INERT || scriptingMode == ScriptingMode.FRAGMENT) {
@@ -81,7 +83,8 @@ internal object FragmentParser {
                 tokenizer.switchState(stateType)
             },
             scriptingMode = parserScriptingMode,
-            onParseError = { code -> onParseError(code, tokenizer.currentPosition) }
+            onParseError = { code -> onParseError(code, tokenizer.currentPosition) },
+            limits = limits
         )
         treeBuilder.contextElement = context
         tokenizer = Tokenizer(
@@ -139,6 +142,7 @@ internal object FragmentParser {
 
         // Steps 20-21:
         tokenizer.tokenize(input)
+        treeBuilder.checkFinishedTree(fragment)
 
         // Step 22: The fragment was created with the target's node document, so adopting it into that changes nothing
         // Step 23:

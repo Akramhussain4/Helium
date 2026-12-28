@@ -77,6 +77,16 @@ noScriptParser.parse("<noscript><p>Hi</noscript>").innerHtml(scriptingEnabled = 
   - form controls, options, elements with an ID and misnested formatting elements in very deep markup
   - many `<selectedcontent>` elements in one `<select>`, which each copy the selected option
 
+`ParserLimits` makes the parser throw a `ParserLimitExceededException` for input that is too long or nested too deeply:
+
+```kotlin
+val parser = HTMLParser(ParserLimits(maxInputLength = 100_000, maxDepth = 100))
+```
+
+Neither limit is on by default. `maxDepth` stops trees too deep for code that goes through them recursively, and parsing
+work that grows with the depth. Neither limit keeps a parse from running out of memory: 1,200 characters of `<select>`
+elements nested in templates in each other's options can fill a 1 GB heap at a depth of less than 100.
+
 ## Conformance
 
 Helium builds the right tree in all 3,898
