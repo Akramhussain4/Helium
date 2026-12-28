@@ -170,8 +170,8 @@ internal class NodeInsertion(
      * Spec: https://html.spec.whatwg.org/multipage/parsing.html#insert-a-character
      */
     fun insertCharacters(input: String, start: Int, end: Int) {
-        // Step 1: A copy, since on JS a substring can keep all of the input in memory
-        val data = input.toCharArray(start, end).concatToString()
+        // Step 1: A substring can keep all of the input in memory on JS, and toCharArray copies all of it on Wasm
+        val data = CharArray(end - start) { input[start + it] }.concatToString()
         // Step 2:
         val (targetParent, referenceChild) = adjustedInsertionLocation()
         // Step 3:

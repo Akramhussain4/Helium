@@ -34,6 +34,8 @@ import com.theakram.helium.tree.TreeNode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.measureTime
 
 /** Processing a run of characters at once gives the same result as a token for each character. */
 internal class TextRunTest {
@@ -144,6 +146,19 @@ internal class TextRunTest {
         assertEquals("<p><b>one</b></p><b>two three</b>", body("<p><b>one</p>two three"))
         assertEquals("<p><b>one</b></p><pre><b>two three</b></pre>", body("<p><b>one</p><pre>\ntwo three"))
         assertEquals("a<!--b-->cd ef", body("a<!--b-->cd ef"))
+    }
+
+    @Test
+    fun `the time for a run does not grow with the length of the input`() {
+        fun fastestParse(runs: Int): Duration {
+            val html = "<p>ab cd".repeat(runs)
+            return List(3) { measureTime { HTMLParser().parse(html) } }.min()
+        }
+        // 8 times the runs take about 8 times as long, but 64 times if each run goes through the whole input, as it does
+        // with toCharArray on Wasm
+        val short = fastestParse(5_000)
+        val long = fastestParse(40_000)
+        assertTrue(long < short * 24, "5,000 runs take $short but 40,000 take $long")
     }
 
     @Test
