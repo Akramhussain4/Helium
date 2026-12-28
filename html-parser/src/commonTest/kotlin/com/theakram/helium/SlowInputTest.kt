@@ -36,8 +36,8 @@ import kotlin.test.assertEquals
  */
 internal class SlowInputTest {
 
-    private fun assertErrorCount(expected: Int, html: String) {
-        val parser = HTMLParser()
+    private fun assertErrorCount(expected: Int, html: String, limits: ParserLimits = ParserLimits()) {
+        val parser = HTMLParser(limits = limits)
         parser.parse("<!doctype html>$html")
         assertEquals(expected, parser.errors.size)
     }
@@ -64,6 +64,16 @@ internal class SlowInputTest {
     @Test
     fun `foreign end tags in a template are ignored in linear time`() =
         assertErrorCount(COUNT + 1, "<template><svg>" + "<g>".repeat(COUNT) + "</x>".repeat(COUNT))
+
+    @Test
+    fun `selectedcontent elements that each update all of them copy an option only once each`() =
+        // 500 copies of 2,500 elements. Copying them again each time would make over 300 million elements.
+        assertErrorCount(
+            1,
+            "<select><option>" + "<b></b>".repeat(2_500) + "</option><button>" +
+                "<selectedcontent></selectedcontent>".repeat(500),
+            ParserLimits(maxNodes = 1_260_000)
+        )
 
     @Test
     fun `start tags that look for a p element out of scope parse in linear time`() =

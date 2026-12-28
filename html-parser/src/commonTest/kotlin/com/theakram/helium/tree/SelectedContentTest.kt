@@ -178,6 +178,136 @@ internal class SelectedContentTest {
     }
 
     @Test
+    fun `inserting a selectedcontent element updates the others too`() {
+        val body = body("<select><button><selectedcontent></selectedcontent></button><option>a</select>")
+        body.first("option").appendChild(TreeNode.createText("b"))
+        val existing = body.first("selectedcontent")
+        val inserted = TreeNode.createElement("selectedcontent")
+        body.first("button").appendChild(inserted)
+
+        assertEquals(listOf("ab", "ab"), listOf(existing, inserted).map { it.contents() })
+    }
+
+    @Test
+    fun `a selectedcontent element whose contents were changed is updated again`() {
+        val body = body("<select><button><selectedcontent></selectedcontent></button><option>a<template><i>b</i></template></select>")
+        val selectedcontent = body.first("selectedcontent")
+        val changes = listOf<(TreeNode) -> Unit>(
+            { it.children[0].data = "c" },
+            { it.removeChild(it.children[0]) },
+            { it.first("template").setAttribute("id", "d") },
+            { it.first("template").templateContent!!.first("i").appendChild(TreeNode.createText("e")) }
+        )
+        for (change in changes) {
+            change(selectedcontent)
+            body.first("button").appendChild(TreeNode.createElement("selectedcontent"))
+            assertEquals("a<template><i>b</i></template>", selectedcontent.innerHtml())
+        }
+        for (change in changes) {
+            change(body.first("option"))
+            body.first("button").appendChild(TreeNode.createElement("selectedcontent"))
+            assertEquals(body.first("option").innerHtml(), selectedcontent.innerHtml())
+        }
+    }
+
+    @Test
+    fun `a selectedcontent element that text was added to by the parser is updated again`() {
+        val body = body(
+            "<select><option>z</option><selectedcontent>y</selectedcontent><selectedcontent></selectedcontent></select>"
+        )
+
+        val contents = body.descendants().filter { it.localName == "selectedcontent" }.map { it.innerHtml() }.toList()
+        assertEquals(listOf("z", "z"), contents)
+    }
+
+    @Test
+    fun `an option whose template contents were moved out is copied again`() {
+        val body = body(
+            "<select><option>a<template>b</template></option><button><selectedcontent></selectedcontent></button></select><p>"
+        )
+        assertEquals("a<template>b</template>", body.first("selectedcontent").innerHtml())
+
+        body.first("p").appendChild(body.first("option").first("template").templateContent!!)
+        body.first("button").appendChild(TreeNode.createElement("selectedcontent"))
+
+        assertEquals("a<template></template>", body.first("selectedcontent").innerHtml())
+    }
+
+    @Test
+    fun `moving both the selected option and the selectedcontent element within a detached select queues no update`() {
+        val select = TreeNode.createElement("select")
+        val button = TreeNode.createElement("button")
+        button.appendChild(TreeNode.createElement("selectedcontent"))
+        button.appendChild(TreeNode.createElement("option").also { it.appendChild(TreeNode.createText("a")) })
+        select.appendChild(button)
+
+        select.appendChild(button)
+
+        assertEquals("", select.first("selectedcontent").innerHtml())
+    }
+
+    @Test
+    fun `inserting an option that loses to a later one updates the selectedcontent element`() {
+        val body = body("<select><button><selectedcontent></selectedcontent></button><option>a<option selected>b</select>")
+        val options = body.first("select").listOfOptions()
+        options[1].appendChild(TreeNode.createText("c"))
+        // The inserted option is selected until the selectedness setting algorithm deselects it
+        body.first("select").insertBefore(option("d", selected = true), options[0])
+
+        assertEquals("bc", body.first("selectedcontent").contents())
+    }
+
+    @Test
+    fun `patches that insert a selectedcontent element or an option update every selectedcontent element`() {
+        val inserted = body(
+            "<select><option selected>A<?marker name='y'></option><button><selectedcontent></selectedcontent>" +
+                "<?marker name='x'></button></select><template for=y>new</template>" +
+                "<template for=x><selectedcontent></selectedcontent></template>"
+        )
+        val selectedcontents = inserted.descendants().filter { it.localName == "selectedcontent" }
+        assertEquals(listOf("Anew", "Anew"), selectedcontents.map { it.contents() }.toList())
+
+        // The first patch goes to the copy, which the update that the second one starts replaces
+        val option = body(
+            "<select><button><selectedcontent></selectedcontent></button><?marker name='x'>" +
+                "<option selected>B<?marker name='y'></option></select><template for=y>new</template>" +
+                "<template for=x><option selected>A</option></template>"
+        )
+        assertEquals("B", option.first("selectedcontent").contents())
+    }
+
+    @Test
+    fun `a selectedcontent element is updated again once its select is taken out of an option`() {
+        val body = body("<div>")
+        val select = TreeNode.createElement("select")
+        val selectedcontent = TreeNode.createElement("selectedcontent")
+        select.appendChild(selectedcontent)
+        select.appendChild(option("a"))
+        val outer = TreeNode.createElement("option")
+        outer.appendChild(select)
+        body.appendChild(outer)
+        assertEquals("", selectedcontent.contents())
+
+        outer.removeChild(select)
+        select.appendChild(option("b"))
+        select.listOfOptions()[1].setAttribute("selected", "")
+
+        assertEquals("b", selectedcontent.contents())
+    }
+
+    @Test
+    fun `moving the selected option to another tree updates the selectedcontent element after the move`() {
+        val body = body(
+            "<select><button><selectedcontent></selectedcontent></button><option>a<template></template></option>" +
+                "<option selected>b</option></select>"
+        )
+        val contents = body.first("option").first("template").templateContent!!
+        contents.appendChild(body.first("select").listOfOptions()[1])
+
+        assertEquals("a<template><option>b</option></template>", body.first("selectedcontent").innerHtml().replace(" selected=\"\"", ""))
+    }
+
+    @Test
     fun `adding a multiple attribute stops updates`() {
         val body = body("<select><button><selectedcontent></button><option>a<option>b</select>")
         val select = body.first("select")

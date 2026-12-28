@@ -120,6 +120,7 @@ public class TreeNode internal constructor(
         set(value) {
             dataString = value
             dataBuilder = null
+            contentsChanged()
         }
 
     /** Whether [appendData] has appended to the data since it was last read or set. */
@@ -139,11 +140,13 @@ public class TreeNode internal constructor(
         startAppendingData().append(input, start, end)
     }
 
-    private fun startAppendingData(): StringBuilder =
-        dataBuilder ?: StringBuilder(dataString.orEmpty()).also {
+    private fun startAppendingData(): StringBuilder {
+        contentsChanged()
+        return dataBuilder ?: StringBuilder(dataString.orEmpty()).also {
             dataBuilder = it
             dataString = null
         }
+    }
 
     /** Turns the data that [appendData] appended into a string, letting go of the builder. */
     internal fun finishAppendingData() {
@@ -245,24 +248,46 @@ public class TreeNode internal constructor(
     internal var dirtiness: Boolean = false
 
     /**
-     * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#cached-nearest-ancestor-select-element
+     * For an option element, its cached nearest ancestor select element. For a selectedcontent element, its cached
+     * select.
+     *
+     * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#cached-nearest-ancestor-select-element and
+     * https://html.spec.whatwg.org/multipage/form-elements.html#selectedcontent-cached-select
      */
     internal var cachedNearestAncestorSelect: TreeNode? = null
 
-    /**
-     * For a select element, whether the selectedness setting algorithm has run for it, and the option it left
-     * selected, so that an option appended to it needn't go through its whole list of options.
-     */
-    internal var hasRunSelectednessSettingAlgorithm: Boolean = false
-    internal var selectedOptionAfterLastRun: TreeNode? = null
+    private var selectStateOrNull: SelectState? = null
+
+    /** What Helium keeps for this select element. */
+    internal val selectState: SelectState
+        get() = selectStateOrNull ?: SelectState().also { selectStateOrNull = it }
 
     /**
      * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#selectedcontent-disabled
      */
     internal var selectedcontentDisabled: Boolean = false
 
-    // For a select element, its enabled selectedcontent descendants in tree order, or null if they need finding again
-    internal var selectedcontentsInTreeOrder: List<TreeNode>? = null
+    /**
+     * For an option element that was copied into a selectedcontent element, and for the selectedcontent element, an
+     * object that is the same for both as long as the contents of neither have changed since. Null otherwise.
+     */
+    internal var contentsVersion: Any? = null
+
+    /**
+     * Whether this node may be in an element with a [contentsVersion], or be one. If it is false, the node is in none.
+     */
+    internal var isInTrackedContents: Boolean = false
+
+    /** Must be called when this node's data, attributes or list of children change. */
+    private fun contentsChanged() {
+        // Clearing the flags on the way up spares the next change going further than this one
+        var node: TreeNode? = this
+        while (node != null && node.isInTrackedContents) {
+            node.isInTrackedContents = false
+            node.contentsVersion = null
+            node = node.parent ?: node.host
+        }
+    }
 
     // Set once this node or a descendant is an option or selectedcontent element, so that inserting and removing nodes
     // can skip the subtrees without one. Like mayContainFormAssociatedElement, they aren't cleared.
@@ -374,35 +399,46 @@ public class TreeNode internal constructor(
         val reference = if (referenceChild === newChild) newChild.nextSibling else referenceChild
         val isFragment = newChild.type == NodeType.DOCUMENT_FRAGMENT
         if (isFragment && newChild.children.isEmpty()) return
-        // Moving a node, or inserting option or selectedcontent elements, can queue selectedcontent updates, which
-        // wait for the insertion to finish. Other insertions skip the walk up to the root this needs.
-        val scope = if (newChild.parent != null || newChild.mayContainSelectPart()) root else null
-        scope?.let { it.mutationDepth++ }
+        // Moving or inserting option or selectedcontent elements can queue selectedcontent updates, in the tree they
+        // move from too, which wait for the insertion to finish. Other insertions skip the walk up to the roots.
+        val hasSelectPart = newChild.mayContainSelectPart()
+        val newRoot = if (hasSelectPart) root else null
+        val oldRoot = if (hasSelectPart) newChild.parent?.root else null
+        newRoot?.let { it.mutationDepth++ }
+        oldRoot?.let { it.mutationDepth++ }
         try {
             // "Let nodes be node's children, if node is a DocumentFragment node; otherwise << node >>"
             if (isFragment) {
                 val nodes = newChild.removeAllChildren()
-                insertNodes(nodes, reference)
+                insertNodes(nodes, reference, newRoot)
             } else {
                 newChild.parent?.removeChild(newChild)
-                insertNodes(listOf(newChild), reference)
+                insertNodes(listOf(newChild), reference, newRoot)
             }
         } finally {
-            scope?.endMutation()
+            try {
+                oldRoot?.endMutation()
+            } finally {
+                newRoot?.endMutation()
+            }
         }
     }
 
-    /** Inserts [nodes], which have no parent, before [reference], or last if it is null. */
-    private fun insertNodes(nodes: List<TreeNode>, reference: TreeNode?) {
+    /**
+     * Inserts [nodes], which have no parent, before [reference], or last if it is null. [root] is this node's root, or
+     * null if [nodes] have no option or selectedcontent elements.
+     */
+    private fun insertNodes(nodes: List<TreeNode>, reference: TreeNode?, root: TreeNode?) {
         var index = if (reference == null) children.size else indexOfChild(reference)
         // The nodes with post-connection steps, which run last since they can change the tree
         val staticNodeList = mutableListOf<TreeNode>()
+        contentsChanged()
         for (node in nodes) {
             mutableChildren.add(index, node)
             node.parent = this
             node.indexHint = index++
             formOwnerNodeInserted(node)
-            selectNodeInserted(node, staticNodeList)
+            selectNodeInserted(node, root, staticNodeList)
         }
         runSelectPostConnectionSteps(staticNodeList)
     }
@@ -467,6 +503,7 @@ public class TreeNode internal constructor(
         oldRoot.mutationDepth++
         try {
             mutableChildren.removeAt(indexOfChild(child))
+            contentsChanged()
             child.parent = null
             child.rootNodeDocument = document
             formOwnerNodeRemoved(child, oldRoot)
@@ -476,21 +513,23 @@ public class TreeNode internal constructor(
         }
     }
 
-    /** Removes every child and returns them, without looking each one up as [removeChild] does. */
+    /**
+     * Removes every child of this document fragment and returns them, without looking each one up as [removeChild] does.
+     */
     private fun removeAllChildren(): List<TreeNode> {
         val removed = children.toList()
         val oldRoot = root
         val document = nodeDocumentOfRoot(oldRoot)
-        withMutationScope {
-            mutableChildren.clear()
-            for (child in removed) {
-                child.parent = null
-                child.rootNodeDocument = document
-            }
-            for (child in removed) {
-                formOwnerNodeRemoved(child, oldRoot)
-                selectNodeRemoved(child, oldRoot)
-            }
+        mutableChildren.clear()
+        contentsChanged()
+        for (child in removed) {
+            child.parent = null
+            child.rootNodeDocument = document
+        }
+        for (child in removed) {
+            formOwnerNodeRemoved(child, oldRoot)
+            // A document fragment is in no select, so this queues no selectedcontent update
+            selectNodeRemoved(child, oldRoot)
         }
         return removed
     }
@@ -502,30 +541,17 @@ public class TreeNode internal constructor(
     internal var nodeLimit: NodeLimit? = null
 
     /**
-     * For a tree's root, how many insertions and removals in the tree are under way, and the select elements whose
-     * selectedcontent elements their removing steps queued updates for. The spec queues those updates as microtasks;
+     * For a tree's root, how many removals in the tree, and insertions of a node with an option or selectedcontent
+     * element, are under way, and the select elements whose
+     * selectedcontent elements their steps queued updates for. The spec queues those updates as microtasks;
      * Helium runs them when the outermost insertion or removal finishes, so that they don't change the tree in the
      * middle of one.
      */
     internal var mutationDepth: Int = 0
-    internal var pendingSelectedcontentUpdates: MutableList<TreeNode>? = null
+    internal var queuedSelectedcontentUpdates: MutableList<TreeNode>? = null
 
     private fun endMutation() {
-        if (--mutationDepth == 0 && pendingSelectedcontentUpdates != null) runPendingSelectedcontentUpdates()
-    }
-
-    /**
-     * Runs [block], which changes the tree this node is in, with the selectedcontent updates it queues waiting for it
-     * to finish, as an insertion or removal does.
-     */
-    internal fun withMutationScope(block: () -> Unit) {
-        val scope = root
-        scope.mutationDepth++
-        try {
-            block()
-        } finally {
-            scope.endMutation()
-        }
+        if (--mutationDepth == 0 && queuedSelectedcontentUpdates != null) runQueuedSelectedcontentUpdates()
     }
 
     /**
@@ -822,6 +848,7 @@ public class TreeNode internal constructor(
 
     /** The attribute change steps Helium models. */
     private fun attributeChanged(namespace: String?, localName: String, oldValue: String?, newValue: String?) {
+        contentsChanged()
         formOwnerAttributeChanged(namespace, localName, oldValue, newValue)
         selectednessAttributeChanged(namespace, localName, oldValue, newValue)
     }
