@@ -191,36 +191,35 @@ internal object InForeignContent : InsertionMode {
     }
 
     private fun processAnyOtherEndTag(token: Token.EndTag, treeBuilder: TreeBuilder): InsertionModeTransition {
-        val stack = treeBuilder.elementStack
-
         // Step 1:
-        var index = stack.lastIndex
-        var node = stack[index]
+        val node = treeBuilder.currentNode
 
         // Step 2:
         if (!node.hasTagNameOf(token)) {
             treeBuilder.parseError()
         }
 
-        while (true) {
-            // Step 3:
-            if (index == 0) return continueInCurrentMode()
+        // Step 3 (fragment case):
+        if (treeBuilder.openElementCount == 1) return continueInCurrentMode()
 
-            // Step 4:
-            if (node.hasTagNameOf(token)) {
-                treeBuilder.popUntilElement(node)
+        // Steps 4-7 go up the stack until they find an element that isn't an HTML element and has the token's tag name,
+        // or an HTML element, which the topmost element is. Looking up where the last element with the tag name is, and
+        // whether there is an HTML element below it, spares going up the stack.
+        val ranks = treeBuilder.openElementRanks
+        val rank = maxOf(
+            ranks.lastForeign(token.name),
+            ranks.lastForeign(SVGTagNameAdjustments.adjustSVGTagName(token.name))
+        )
+        if (rank != -1) {
+            val index = treeBuilder.openElementIndexOfRank(rank)
+            if (ranks.countOfForeignFrom(rank) == treeBuilder.openElementCount - index) {
+                // Step 4:
+                treeBuilder.popUntilElement(treeBuilder.elementStack[index])
                 return continueInCurrentMode()
             }
-
-            // Step 5:
-            index--
-            node = stack[index]
-
-            // Steps 6-7:
-            if (node.namespace == Namespaces.HTML) {
-                return treeBuilder.currentMode.process(token, treeBuilder)
-            }
         }
+        // Step 7:
+        return treeBuilder.currentMode.process(token, treeBuilder)
     }
 
     private fun TreeNode.isSVGScript(): Boolean = namespace == Namespaces.SVG && localName == "script"
@@ -228,7 +227,6 @@ internal object InForeignContent : InsertionMode {
     // Whether the element's tag name, converted to ASCII lowercase, is the same as the tag name of the token
     private fun TreeNode.hasTagNameOf(token: Token.EndTag): Boolean {
         val tagName = checkNotNull(localName) { "The stack of open elements only holds elements" }
-        // Lowercasing keeps the length, so names of another length needn't be lowercased, for each element on the stack
-        return tagName.length == token.name.length && tagName.asciiLowercase() == token.name
+        return tagName.asciiLowercase() == token.name
     }
 }

@@ -25,7 +25,6 @@
 
 package com.theakram.helium.treebuilder
 
-import com.theakram.helium.tree.Namespaces
 import com.theakram.helium.tree.TreeNode
 
 /**
@@ -49,66 +48,34 @@ internal class ScopeChecker(private val stack: StackOfOpenElements) {
         return hasTagNameInScopeWithBoundaries(tagName, TABLE_SCOPE_BOUNDARIES)
     }
 
-    fun isElementInScope(element: TreeNode): Boolean = hasElementInScopeMatching { it === element }
+    /** Whether the stack has an element in scope that is an HTML element whose tag name is one of [tagNames]. */
+    fun hasElementInScope(tagNames: Set<String>): Boolean =
+        isInScope(stack.ranks.lastHtml(tagNames), DEFAULT_SCOPE_BOUNDARIES)
+
+    fun isElementInScope(element: TreeNode): Boolean {
+        val index = stack.indexOf(element)
+        return index >= 0 && isInScope(stack.rankAt(index), DEFAULT_SCOPE_BOUNDARIES)
+    }
+
+    // If any element with the tag name is in scope, the last one is
+    private fun hasTagNameInScopeWithBoundaries(tagName: String, boundaries: Set<String>): Boolean =
+        isInScope(stack.ranks.lastHtml(tagName), boundaries)
 
     /**
-     * Whether the stack of open elements has an element in scope that [matches], for the steps that ask for "an
-     * element in scope that is an HTML element and whose tag name is one of" a list of tag names.
+     * Whether the element whose rank is [rank], or -1 if there is none, is in the scope that ends at [boundaries]: the
+     * steps go up the stack from the current node and look for the element before they look for a boundary, so it is
+     * unless a boundary is below it.
      */
-    fun hasElementInScopeMatching(matches: (TreeNode) -> Boolean): Boolean {
-        for (i in stack.lastIndex downTo 0) {
-            val node = stack[i]
-            if (matches(node)) {
-                return true
-            }
-            if (isScopeBoundary(node.localName, node.namespace, DEFAULT_SCOPE_BOUNDARIES)) {
-                return false
-            }
-        }
-        return false
-    }
-
-    private fun hasTagNameInScopeWithBoundaries(tagName: String, boundaries: Set<String>): Boolean {
-        if (!stack.hasHtmlElement(tagName)) return false
-        for (i in stack.lastIndex downTo 0) {
-            val element = stack[i]
-            val elementName = element.localName
-            val namespace = element.namespace
-
-            // If we found an HTML element with the target tag name
-            if (namespace == Namespaces.HTML && elementName == tagName) {
-                return true
-            }
-
-            // Check if this is a scope boundary
-            if (isScopeBoundary(elementName, namespace, boundaries)) {
-                return false
-            }
-        }
-        return false
-    }
-
-    internal fun isScopeBoundary(localName: String?, namespace: String?, boundaries: Set<String>): Boolean {
-        if (localName == null) return false
-
-        if (namespace == Namespaces.HTML && localName in boundaries) {
-            return true
-        }
-
-        // Table scope is the only scope whose boundaries are all HTML elements
-        if (boundaries === TABLE_SCOPE_BOUNDARIES) {
-            return false
-        }
-
-        if (namespace == Namespaces.MATHML && localName in MATHML_SCOPE_BOUNDARIES) {
-            return true
-        }
-
-        if (namespace == Namespaces.SVG && localName in SVG_SCOPE_BOUNDARIES) {
-            return true
-        }
-
-        return false
+    private fun isInScope(rank: Int, boundaries: Set<String>): Boolean {
+        val ranks = stack.ranks
+        if (rank == -1) return false
+        // Every boundary is one of these, and mostly none is below the element
+        if (rank >= ranks.lastSpecialExceptAddressDivOrP()) return true
+        if (ranks.lastHtml(boundaries) > rank) return false
+        // Table scope is the only scope whose boundaries are all HTML elements. The others also end at a MathML mi,
+        // mo, mn, ms, mtext or annotation-xml element and an SVG foreignObject, desc or title element, which are the
+        // elements in the special category that aren't HTML elements.
+        return boundaries === TABLE_SCOPE_BOUNDARIES || ranks.lastForeignSpecial() <= rank
     }
 
     companion object {
@@ -122,13 +89,5 @@ internal class ScopeChecker(private val stack: StackOfOpenElements) {
         private val BUTTON_SCOPE_BOUNDARIES = DEFAULT_SCOPE_BOUNDARIES + setOf("button")
 
         private val TABLE_SCOPE_BOUNDARIES = setOf("html", "table", "template")
-
-        private val MATHML_SCOPE_BOUNDARIES = setOf(
-            "mi", "mo", "mn", "ms", "mtext", "annotation-xml"
-        )
-
-        private val SVG_SCOPE_BOUNDARIES = setOf(
-            "foreignObject", "desc", "title"
-        )
     }
 }

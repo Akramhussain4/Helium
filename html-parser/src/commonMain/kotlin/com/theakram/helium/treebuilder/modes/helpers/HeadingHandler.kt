@@ -38,7 +38,7 @@ internal object HeadingHandler {
 
     /** An end tag whose tag name, [tagName], is one of: "h1", "h2", "h3", "h4", "h5", "h6". */
     fun handleHeadingEndTag(treeBuilder: TreeBuilder, tagName: String): InsertionModeTransition {
-        if (!treeBuilder.hasElementInScopeMatching(::isHtmlHeading)) {
+        if (!treeBuilder.hasElementInScope(TreeConstructionConstants.HEADING_ELEMENTS)) {
             treeBuilder.parseError()
             return continueInCurrentMode()
         }
