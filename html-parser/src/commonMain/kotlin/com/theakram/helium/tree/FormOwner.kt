@@ -128,7 +128,7 @@ internal class FormOwnerIndex(private val document: TreeNode) {
     private val formAttributeElements = HashMap<String, LinkedHashSet<TreeNode>>()
     private var elementsById: HashMap<String, MutableList<TreeNode>>? = null
 
-    // The first element in tree order with each ID looked up, until an element with that ID is added or removed
+    // The first element in tree order with each ID looked up, until that element is removed
     private val firstElementById = HashMap<String, TreeNode?>()
 
     fun addFormAttributeElement(element: TreeNode, value: String) {
@@ -143,12 +143,16 @@ internal class FormOwnerIndex(private val document: TreeNode) {
 
     fun addId(element: TreeNode, id: String) {
         elementsById?.getOrPut(id) { mutableListOf() }?.add(element)
-        firstElementById.remove(id)
+        // Comparing it with the first one so far spares going through all of them again for each element added
+        if (id in firstElementById) {
+            val first = firstElementById[id]
+            if (first == null || compareTreeOrder(element, first) < 0) firstElementById[id] = element
+        }
     }
 
     fun removeId(element: TreeNode, id: String) {
         elementsById?.get(id)?.remove(element)
-        firstElementById.remove(id)
+        if (firstElementById[id] === element) firstElementById.remove(id)
     }
 
     /** "The first element in element's tree, in tree order, to have an ID that is identical to" [id]. */

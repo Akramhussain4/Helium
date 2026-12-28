@@ -250,9 +250,51 @@ internal class FormOwnerTest {
     }
 
     @Test
+    fun `the first element with an ID is found after elements with that ID are added and removed`() {
+        val body = body("<input form=a><form id=a></form><p></p>")
+        val input = body.first("input")
+        val form = body.first("form")
+        fun formWithIdA() = TreeNode.createElement("form").also { it.setAttribute("id", "a") }
+        assertSame(form, input.formOwner)
+
+        val later = formWithIdA().also { body.appendChild(it) }
+        assertSame(form, input.formOwner)
+
+        val earlier = formWithIdA().also { body.insertBefore(it, form) }
+        assertSame(earlier, input.formOwner)
+
+        body.removeChild(form)
+        assertSame(earlier, input.formOwner)
+
+        body.removeChild(earlier)
+        assertSame(later, input.formOwner)
+
+        body.removeChild(later)
+        assertNull(input.formOwner)
+
+        val added = formWithIdA().also { body.first("p").appendChild(it) }
+        assertSame(added, input.formOwner)
+    }
+
+    @Test
+    fun `an ID that is first named after several elements have it names the first of them`() {
+        val body = body("<form id=a></form><input form=b><form id=a></form><input form=a>")
+
+        assertSame(body.first("form"), body.children.last().formOwner)
+    }
+
+    @Test
     fun `many form attributes naming a repeated ID stay fast`() {
         // Each p with ID x resets every input naming x; the first element with that ID is looked up once per change
         val body = body("<input form=x>".repeat(400) + "<p id=x>".repeat(400))
+
+        assertNull(body.first("input").formOwner)
+    }
+
+    @Test
+    fun `many elements with an ID that a form attribute names are added in linear time`() {
+        // The br elements make it slow to compare two p elements, which only needs doing once for each
+        val body = body("<input form=x>" + "<br>".repeat(4000) + "<p id=x>".repeat(4000))
 
         assertNull(body.first("input").formOwner)
     }
