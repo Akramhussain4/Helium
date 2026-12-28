@@ -185,13 +185,20 @@ internal class ParserLimitsTest {
     }
 
     @Test
-    fun `an element whose ancestors are removed as it is inserted is not too deep`() {
-        // Inserting the option replaces what is in the outer selectedcontent element, which includes the option itself
-        assertMaxDepth(6, "<select><selectedcontent><selectedcontent><button><option>")
-        // Deep enough for the parser to have remembered the depths of the div elements
-        val deep = "<div><select><selectedcontent>" + "<div>".repeat(40) + "<option><template for=b><select>"
-        val expected = HTMLParser().parse(deep).outerHtml()
-        assertEquals(expected, HTMLParser(ParserLimits(maxDepth = 47)).parse(deep).outerHtml())
+    fun `an option inserted into a selectedcontent element is as deep as the tree it is in`() {
+        // Neither option is the select element's, so inserting it doesn't replace what the selectedcontent elements hold
+        assertMaxDepth(7, "<select><selectedcontent><selectedcontent><button><option>")
+        // Deep enough for the parser to remember the depths of the div elements
+        assertMaxDepth(48, "<div><select><selectedcontent>" + "<div>".repeat(40) + "<option><template for=b><select>")
+    }
+
+    @Test
+    fun `the depth in an open element that was removed from the tree starts at that element`() {
+        // The template removes the body element, which is still open, from the html element
+        assertMaxDepth(
+            4,
+            "<!doctype html><head></head><?start name=\"a\"><body></body><?end><template for=\"a\"></template><p><b><i>"
+        )
     }
 
     @Test
@@ -296,9 +303,9 @@ internal class ParserLimitsTest {
     }
 
     @Test
-    fun `the node limit counts what copies in a copy start`() {
-        // A copy of an option before a selectedcontent element in a copied select is copied into that one
-        assertMaxNodes(24, "<template for=b><select><selectedcontent><option selected a=1><selectedcontent>" +
+    fun `the node limit counts options in a selectedcontent element once`() {
+        // They aren't the select element's, so none is copied
+        assertMaxNodes(16, "<template for=b><select><selectedcontent><option selected a=1><selectedcontent>" +
                 "<option selected a=1><span id=f>")
     }
 
