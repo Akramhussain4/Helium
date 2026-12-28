@@ -5,12 +5,19 @@ on:
     branches: [master]
   pull_request:
 
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run. Runs on master each get their own group, so all of them finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
+  # The ruleset for master requires this job by its name, so renaming it blocks every pull request
   check:
-    # Only the JVM tests run here, to save Actions minutes: JVM bytecode behaves the same on every OS, so one Linux
-    # runner is enough. The JS, Wasm and native tests run in the publish workflow's full check before each release,
-    # and locally with ./gradlew check.
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -24,3 +31,58 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
 
       - run: ./gradlew jvmTest checkKotlinAbi
+
+  # Native tests only run on their own OS, so each platform gets its own runner. The slower iOS, tvOS and watchOS
+  # simulator tests only run in the publish workflow's full check.
+  test:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: JS, os: ubuntu-latest, task: jsNodeTest }
+          - { name: Wasm, os: ubuntu-latest, task: wasmJsNodeTest }
+          - { name: Linux x64, os: ubuntu-latest, task: linuxX64Test, native: true }
+          - { name: Windows x64, os: windows-latest, task: mingwX64Test, native: true }
+          - { name: macOS arm64, os: macos-latest, task: macosArm64Test, native: true }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Read the Kotlin version
+        if: matrix.native
+        id: kotlin
+        run: |
+          version=$(sed -n 's/^kotlin = "\([^"]*\)".*/\1/p' gradle/libs.versions.toml)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # The Kotlin/Native compiler and its toolchains, which setup-gradle doesn't cache
+      - uses: actions/cache@v6
+        if: matrix.native
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.kotlin.outputs.version }}
+
+      - run: ./gradlew ${{ matrix.task }}
+
+      # Gradle skips a native target's tests on another OS and still succeeds
+      - name: Check that the tests ran
+        run: |
+          results=html-parser/build/test-results/${{ matrix.task }}
+          count=$(cat "$results"/*.xml | grep -c '<testcase ' || true)
+          echo "${{ matrix.name }}: $count tests" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$count" -gt 0

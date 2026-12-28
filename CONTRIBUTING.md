@@ -23,17 +23,15 @@ Clone with submodules, since the tokenizer tests are in one:
 git clone --recurse-submodules https://github.com/Akramhussain4/Helium.git
 ```
 
-CI runs the JVM tests and checks the public API:
+CI checks the public API and runs the tests on the JVM, JS, Wasm, Linux x64, Windows x64 and macOS arm64. Before opening
+a pull request, run the ones that work on both macOS and Linux:
 
 ```shell
-./gradlew jvmTest checkKotlinAbi
+./gradlew jvmTest checkKotlinAbi jsNodeTest wasmJsNodeTest
 ```
 
-Before opening a pull request, also run the other targets your machine can:
-
-```shell
-./gradlew jsNodeTest wasmJsNodeTest compileTestKotlinLinuxX64
-```
+Native tests only run on their own OS: `linuxX64Test`, `mingwX64Test` or `macosArm64Test`. Elsewhere Gradle skips them
+without failing, but `./gradlew compileTestKotlinLinuxX64` still catches code that Kotlin/Native rejects.
 
 - Add a test that fails without your change.
 - Don't put commas in test names: Kotlin/Native rejects them, and the JVM tests don't notice.
