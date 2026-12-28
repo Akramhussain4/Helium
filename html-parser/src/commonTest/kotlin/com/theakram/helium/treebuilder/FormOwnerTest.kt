@@ -298,4 +298,117 @@ internal class FormOwnerTest {
 
         assertNull(body.first("input").formOwner)
     }
+
+    @Test
+    fun `the first element with an ID is found after a subtree with several is moved`() {
+        val form = "<form id=a></form>"
+        val body = body("<input form=a><section>$form$form</section>$form<div></div>")
+        val input = body.first("input")
+        val (first, second, last) = body.descendants().filter { it.localName == "form" }.toList()
+        val section = body.first("section")
+        assertSame(first, input.formOwner)
+
+        body.first("div").appendChild(section)
+        assertSame(last, input.formOwner)
+
+        body.insertBefore(section, input)
+        assertSame(first, input.formOwner)
+
+        section.removeChild(first)
+        assertSame(second, input.formOwner)
+
+        section.removeChild(second)
+        assertSame(last, input.formOwner)
+    }
+
+    @Test
+    fun `the first of several id attributes is the ID`() {
+        val body = body("<form></form><input form=a><input form=b>")
+        val form = body.first("form")
+        val (a, b) = body.children.filter { it.localName == "input" }
+
+        form.setAttributeNS(null, "p", "id", "a")
+        form.setAttribute("id", "b")
+        assertSame(form, a.formOwner)
+        assertNull(b.formOwner)
+
+        form.removeAttributeNS(null, "id")
+        assertNull(a.formOwner)
+        assertSame(form, b.formOwner)
+    }
+
+    @Test
+    fun `many elements with an ID that a form attribute names are moved in linear time`() {
+        // Each b end tag moves all the i elements several times
+        val formatting = (0 until 90).joinToString("") { "<b a$it>" }
+        val body = body("<input form=x>$formatting<p>" + "<i id=x></i>".repeat(5000) + "</b>".repeat(90))
+
+        assertNull(body.first("input").formOwner)
+    }
+
+    @Test
+    fun `elements added out of tree order before their ID is named are found in tree order`() {
+        val body = body("<input form=b><p id=a></p>")
+        val form = TreeNode.createElement("form").also { it.setAttribute("id", "a") }
+        body.insertBefore(form, body.first("p"))
+
+        val input = TreeNode.createElement("input").also { it.setAttribute("form", "a") }
+        body.appendChild(input)
+
+        assertSame(form, input.formOwner)
+    }
+
+    @Test
+    fun `all elements that name an ID get and lose the form with it`() {
+        val body = body("<input form=a><button form=a></button><div></div>")
+        val named = listOf(body.first("input"), body.first("button"))
+        val form = TreeNode.createElement("form").also { it.setAttribute("id", "a") }
+
+        body.first("div").appendChild(form)
+        named.forEach { assertSame(form, it.formOwner) }
+
+        body.first("div").removeChild(form)
+        named.forEach { assertNull(it.formOwner) }
+    }
+
+    @Test
+    fun `an element inserted with the form it names does not hide that others need it`() {
+        val body = body("<input form=a><form id=a><input form=a></form>")
+        val form = body.first("form")
+        val (outside, inside) = body.descendants().filter { it.localName == "input" }.toList()
+
+        body.removeChild(form)
+        assertNull(outside.formOwner)
+        assertSame(form, inside.formOwner)
+
+        body.appendChild(form)
+        assertSame(form, outside.formOwner)
+        assertSame(form, inside.formOwner)
+    }
+
+    @Test
+    fun `an ancestor with the same ID comes first`() {
+        val body = body("<input form=a><div id=a><form id=a></form></div>")
+
+        assertNull(body.first("input").formOwner)
+
+        body.first("div").removeAttribute("id")
+        assertSame(body.first("form"), body.first("input").formOwner)
+    }
+
+    @Test
+    fun `the first of several form attributes counts`() {
+        val body = body("<form id=a></form><form id=b></form><input>")
+        val (a, b) = body.children.filter { it.localName == "form" }
+        val input = body.first("input")
+
+        input.setAttributeNS(null, "p", "form", "a")
+        input.setAttribute("form", "b")
+        assertSame(a, input.formOwner)
+
+        b.setAttribute("id", "c")
+        assertSame(a, input.formOwner)
+        a.setAttribute("id", "c")
+        assertNull(input.formOwner)
+    }
 }

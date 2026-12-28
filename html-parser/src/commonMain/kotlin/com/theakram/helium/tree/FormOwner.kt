@@ -65,18 +65,30 @@ private val TreeNode.id: String?
  */
 internal fun compareTreeOrder(a: TreeNode, b: TreeNode, within: TreeNode? = null): Int {
     if (a === b) return 0
-    val aChain = generateSequence(a) { if (it === within) null else it.parent }.toList().asReversed()
-    val bChain = generateSequence(b) { if (it === within) null else it.parent }.toList().asReversed()
-    var depth = 0
-    while (depth < aChain.size && depth < bChain.size && aChain[depth] === bChain[depth]) depth++
-    // An ancestor comes before its descendants
-    if (depth == aChain.size) return -1
-    if (depth == bChain.size) return 1
+    // Go up from both to the siblings that hold them. Most compared nodes are siblings, so check that first
+    var aChild = a
+    var bChild = b
+    if (a.parent == null || a.parent !== b.parent) {
+        var aDepth = a.depth(within)
+        var bDepth = b.depth(within)
+        while (aDepth > bDepth) {
+            aChild = aChild.parent!!
+            aDepth--
+        }
+        while (bDepth > aDepth) {
+            bChild = bChild.parent!!
+            bDepth--
+        }
+        // An ancestor comes before its descendants
+        if (aChild === bChild) return if (aChild === a) -1 else 1
+        while (aChild.parent !== bChild.parent) {
+            aChild = aChild.parent!!
+            bChild = bChild.parent!!
+        }
+    }
     // Look for the two siblings from both ends of their parent's children at once, which tells which comes first in
     // time proportional to how far the nearer of them is from an end, rather than to where they are
-    val aChild = aChain[depth]
-    val bChild = bChain[depth]
-    val siblings = aChain[depth - 1].children
+    val siblings = checkNotNull(aChild.parent) { "The nodes are not in the same tree" }.children
     var front = 0
     var back = siblings.lastIndex
     while (front <= back) {
@@ -90,6 +102,17 @@ internal fun compareTreeOrder(a: TreeNode, b: TreeNode, within: TreeNode? = null
     throw IllegalStateException("Nodes are not siblings of their common ancestor's children")
 }
 
+/** How many ancestors this node has, up to and including [within] if it is given. */
+private fun TreeNode.depth(within: TreeNode?): Int {
+    var depth = 0
+    var node = this
+    while (node !== within) {
+        node = node.parent ?: break
+        depth++
+    }
+    return depth
+}
+
 /** Calls [action] with this node and each of its descendants, in tree order, without recursing. */
 private inline fun TreeNode.forEachInclusiveDescendant(action: (TreeNode) -> Unit) {
     val pending = ArrayDeque<TreeNode>()
@@ -99,6 +122,15 @@ private inline fun TreeNode.forEachInclusiveDescendant(action: (TreeNode) -> Uni
         action(node)
         for (index in node.children.indices.reversed()) pending.addLast(node.children[index])
     }
+}
+
+/** This node and its descendants that have an ID, by their ID, each list in tree order. */
+private fun TreeNode.inclusiveDescendantsById(): Map<String, List<TreeNode>> {
+    // Most nodes the parser inserts have no children
+    if (children.isEmpty()) return id?.let { mapOf(it to listOf(this)) }.orEmpty()
+    val byId = LinkedHashMap<String, MutableList<TreeNode>>()
+    forEachInclusiveDescendant { node -> node.id?.let { byId.getOrPut(it) { mutableListOf() }.add(node) } }
+    return byId
 }
 
 /**
@@ -119,6 +151,65 @@ private inline fun TreeNode.forEachFormAssociatedInclusiveDescendant(action: (Tr
     }
 }
 
+/** Elements of a Document that have the same ID. */
+private class ElementsWithId {
+    private val elements = ArrayDeque<TreeNode>()
+
+    // Most IDs are never looked up, so the elements are only put in tree order once this one is
+    private var isInTreeOrder = false
+
+    // Where elements were last added or removed. The parser moves elements one after the other, so the next change is
+    // mostly there too, and looking there first spares going through all the elements for each
+    private var lastChange = 0
+
+    /**
+     * Adds [added], which must be in the Document already, in tree order. None of the elements here may come between
+     * them, which holds for those in a subtree that was just inserted, so finding where the first goes is enough.
+     */
+    fun addAll(added: List<TreeNode>) {
+        lastChange = if (isInTreeOrder) indexInTreeOrder(added.first()) else elements.size
+        elements.addAll(lastChange, added)
+    }
+
+    /** The index of the first element that comes after [element], or the number of elements. */
+    private fun indexInTreeOrder(element: TreeNode): Int {
+        // It is somewhere from low to high
+        var low = 0
+        var high = elements.size
+        fun compareWith(index: Int) {
+            if (index !in low until high) return
+            if (compareTreeOrder(elements[index], element) < 0) low = index + 1 else high = index
+        }
+        // The element that was added last, or the two around the one that was removed last
+        compareWith(lastChange)
+        compareWith(lastChange - 1)
+        compareWith(elements.lastIndex)
+        while (low < high) compareWith((low + high) / 2)
+        return low
+    }
+
+    fun removeAll(removed: List<TreeNode>) {
+        for (element in removed) {
+            val index = when (element) {
+                elements.getOrNull(lastChange) -> lastChange
+                elements.getOrNull(lastChange - 1) -> lastChange - 1
+                else -> elements.indexOf(element)
+            }
+            if (index == -1) continue
+            elements.removeAt(index)
+            lastChange = index
+        }
+    }
+
+    fun first(): TreeNode? {
+        if (!isInTreeOrder) {
+            elements.sortWith(::compareTreeOrder)
+            isInTreeOrder = true
+        }
+        return elements.firstOrNull()
+    }
+}
+
 /**
  * A Document's index of what resetting form owners looks up: its listed elements with a form attribute, by the
  * attribute's value, and, once a form attribute needs one, its elements by ID. A Document has one only after a listed
@@ -126,10 +217,7 @@ private inline fun TreeNode.forEachFormAssociatedInclusiveDescendant(action: (Tr
  */
 internal class FormOwnerIndex(private val document: TreeNode) {
     private val formAttributeElements = HashMap<String, LinkedHashSet<TreeNode>>()
-    private var elementsById: HashMap<String, MutableList<TreeNode>>? = null
-
-    // The first element in tree order with each ID looked up, until that element is removed
-    private val firstElementById = HashMap<String, TreeNode?>()
+    private var elementsById: HashMap<String, ElementsWithId>? = null
 
     fun addFormAttributeElement(element: TreeNode, value: String) {
         formAttributeElements.getOrPut(value) { LinkedHashSet() }.add(element)
@@ -139,32 +227,41 @@ internal class FormOwnerIndex(private val document: TreeNode) {
         formAttributeElements[value]?.remove(element)
     }
 
-    fun formAttributeElementsNaming(id: String): List<TreeNode> = formAttributeElements[id]?.toList().orEmpty()
-
-    fun addId(element: TreeNode, id: String) {
-        elementsById?.getOrPut(id) { mutableListOf() }?.add(element)
-        // Comparing it with the first one so far spares going through all of them again for each element added
-        if (id in firstElementById) {
-            val first = firstElementById[id]
-            if (first == null || compareTreeOrder(element, first) < 0) firstElementById[id] = element
-        }
+    /** Adds [elements], which have the ID [id] and are all in one subtree that was inserted, in tree order. */
+    fun addId(id: String, elements: List<TreeNode>) {
+        elementsById?.getOrPut(id) { ElementsWithId() }?.addAll(elements)
     }
 
-    fun removeId(element: TreeNode, id: String) {
-        elementsById?.get(id)?.remove(element)
-        if (firstElementById[id] === element) firstElementById.remove(id)
+    fun removeId(id: String, elements: List<TreeNode>) {
+        elementsById?.get(id)?.removeAll(elements)
     }
 
-    /** "The first element in element's tree, in tree order, to have an ID that is identical to" [id]. */
-    fun firstElementWithId(id: String): TreeNode? {
-        val byId = elementsById ?: HashMap<String, MutableList<TreeNode>>().also { built ->
-            document.forEachInclusiveDescendant { node ->
-                node.id?.let { built.getOrPut(it) { mutableListOf() }.add(node) }
+    /**
+     * The form owner of the Document's listed elements whose form attribute is [id]: "the first element in element's
+     * tree, in tree order, to have an ID that is identical to" it, if that is a form element.
+     */
+    fun formNamed(id: String): TreeNode? {
+        val byId = elementsById ?: HashMap<String, ElementsWithId>().also { built ->
+            for ((key, elements) in document.inclusiveDescendantsById()) {
+                built[key] = ElementsWithId().also { it.addAll(elements) }
             }
             elementsById = built
         }
-        if (id in firstElementById) return firstElementById[id]
-        return byId[id]?.minWithOrNull(::compareTreeOrder).also { firstElementById[id] = it }
+        return byId[id]?.first()?.takeIf { it.isHtmlForm() }
+    }
+
+    /**
+     * Resets the form owner of the listed elements whose form attribute is [id], after an element with that ID was
+     * added or removed. They all have the same form owner, so nothing needs doing if the first has the right one. This
+     * check, and setting them all at once, keep it fast when many elements have the same ID.
+     */
+    fun resetFormOwnersNaming(id: String) {
+        val elements = formAttributeElements[id]
+        if (elements.isNullOrEmpty()) return
+        val form = formNamed(id)
+        // Elements that are being inserted come last, and get their form owner after this
+        if (elements.first().formOwner === form) return
+        for (element in elements) element.formOwner = form
     }
 }
 
@@ -195,8 +292,7 @@ internal fun TreeNode.resetFormOwner() {
     // Step 4:
     val formAttribute = formContentAttributeValue
     if (isListed && formAttribute != null && root.type == NodeType.DOCUMENT) {
-        val first = root.formOwnerIndex().firstElementWithId(formAttribute)
-        if (first != null && first.isHtmlForm()) formOwner = first
+        formOwner = root.formOwnerIndex().formNamed(formAttribute)
     } else if (nearestFormAncestor != null) {
         // Step 5:
         formOwner = nearestFormAncestor
@@ -232,14 +328,9 @@ internal fun formOwnerNodeInserted(inserted: TreeNode) {
             if (element.isListed && value != null) root.formOwnerIndex().addFormAttributeElement(element, value)
         }
         root.formOwnerIndex?.let { index ->
-            val insertedIds = mutableSetOf<String>()
-            inserted.forEachInclusiveDescendant { node ->
-                node.id?.let {
-                    index.addId(node, it)
-                    insertedIds += it
-                }
-            }
-            for (id in insertedIds) index.formAttributeElementsNaming(id).forEach { it.resetFormOwner() }
+            val insertedById = inserted.inclusiveDescendantsById()
+            for ((id, elements) in insertedById) index.addId(id, elements)
+            for (id in insertedById.keys) index.resetFormOwnersNaming(id)
         }
     }
 
@@ -264,17 +355,12 @@ internal fun formOwnerNodeRemoved(removed: TreeNode, oldRoot: TreeNode) {
                     if (element.isListed) removedFormAttributeElements += element
                 }
             }
-            val removedIds = mutableSetOf<String>()
-            removed.forEachInclusiveDescendant { node ->
-                node.id?.let {
-                    index.removeId(node, it)
-                    removedIds += it
-                }
-            }
+            val removedById = removed.inclusiveDescendantsById()
+            for ((id, elements) in removedById) index.removeId(id, elements)
             // The listed elements with a form attribute that were in the Document when the element with an ID left
             // it: those still in it, and those that left with it
-            if (removedIds.isNotEmpty()) {
-                for (id in removedIds) index.formAttributeElementsNaming(id).forEach { it.resetFormOwner() }
+            if (removedById.isNotEmpty()) {
+                for (id in removedById.keys) index.resetFormOwnersNaming(id)
                 removedFormAttributeElements.forEach { it.resetFormOwner() }
             }
         }
@@ -302,11 +388,13 @@ internal fun TreeNode.formOwnerAttributeChanged(
     if (namespace != null) return
     val root = root
     val index = if (root.type == NodeType.DOCUMENT) root.formOwnerIndex else null
+    // What is indexed is the value of the first such attribute, which is not always the changed one: setAttributeNS can
+    // give an element several
     when (localName) {
         "form" -> if (isListed) {
             if (root.type == NodeType.DOCUMENT) {
                 oldValue?.let { root.formOwnerIndex?.removeFormAttributeElement(this, it) }
-                newValue?.let { root.formOwnerIndex().addFormAttributeElement(this, it) }
+                formContentAttributeValue?.let { root.formOwnerIndex().addFormAttributeElement(this, it) }
             }
             resetFormOwner()
         }
@@ -314,12 +402,11 @@ internal fun TreeNode.formOwnerAttributeChanged(
         // An ID set to the value it has doesn't change
         "id" -> if (index != null && oldValue != newValue) {
             val oldId = oldValue?.ifEmpty { null }
-            val newId = newValue?.ifEmpty { null }
-            oldId?.let { index.removeId(this, it) }
-            newId?.let { index.addId(this, it) }
-            for (id in listOfNotNull(oldId, newId)) {
-                index.formAttributeElementsNaming(id).forEach { it.resetFormOwner() }
-            }
+            val newId = id
+            val changedIds = listOfNotNull(oldId, newId)
+            changedIds.forEach { index.removeId(it, listOf(this)) }
+            newId?.let { index.addId(it, listOf(this)) }
+            changedIds.forEach { index.resetFormOwnersNaming(it) }
         }
     }
 }
