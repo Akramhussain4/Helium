@@ -96,9 +96,9 @@ public class HTMLParser @JvmOverloads constructor(
         checkLength(html)
         try {
             tokenizer.tokenize(html)
-            treeBuilder.checkFinishedTree(document)
+            treeBuilder.finishParsing(document)
         } catch (e: ParserLimitExceededException) {
-            // Frees the tree, which can be large
+            // Frees the tree so far, which can be large
             treeBuilder.reset()
             throw e
         }

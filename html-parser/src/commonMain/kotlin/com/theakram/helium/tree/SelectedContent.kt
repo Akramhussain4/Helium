@@ -94,7 +94,7 @@ internal fun TreeNode.updateSelectedcontent(selectedcontent: TreeNode) {
  */
 private fun cloneOptionIntoSelectedcontent(option: TreeNode, selectedcontent: TreeNode) {
     // Steps 1-2:
-    val clones = option.children.map { it.cloneNode(subtree = true) }
+    val clones = option.children.map { it.cloneNode(subtree = true, limit = option.nodeLimit) }
 
     // Step 3:
     selectedcontent.replaceAllChildren(clones)

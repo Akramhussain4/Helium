@@ -168,6 +168,7 @@ final class com.theakram.helium/ParserLimitExceededException : kotlin/RuntimeExc
     final enum class Limit : kotlin/Enum<com.theakram.helium/ParserLimitExceededException.Limit> { // com.theakram.helium/ParserLimitExceededException.Limit|null[0]
         enum entry DEPTH // com.theakram.helium/ParserLimitExceededException.Limit.DEPTH|null[0]
         enum entry INPUT_LENGTH // com.theakram.helium/ParserLimitExceededException.Limit.INPUT_LENGTH|null[0]
+        enum entry NODES // com.theakram.helium/ParserLimitExceededException.Limit.NODES|null[0]
 
         final val entries // com.theakram.helium/ParserLimitExceededException.Limit.entries|#static{}entries[0]
             final fun <get-entries>(): kotlin.enums/EnumEntries<com.theakram.helium/ParserLimitExceededException.Limit> // com.theakram.helium/ParserLimitExceededException.Limit.entries.<get-entries>|<get-entries>#static(){}[0]
@@ -178,12 +179,14 @@ final class com.theakram.helium/ParserLimitExceededException : kotlin/RuntimeExc
 }
 
 final class com.theakram.helium/ParserLimits { // com.theakram.helium/ParserLimits|null[0]
-    constructor <init>(kotlin/Int = ..., kotlin/Int = ...) // com.theakram.helium/ParserLimits.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+    constructor <init>(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ...) // com.theakram.helium/ParserLimits.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int){}[0]
 
     final val maxDepth // com.theakram.helium/ParserLimits.maxDepth|{}maxDepth[0]
         final fun <get-maxDepth>(): kotlin/Int // com.theakram.helium/ParserLimits.maxDepth.<get-maxDepth>|<get-maxDepth>(){}[0]
     final val maxInputLength // com.theakram.helium/ParserLimits.maxInputLength|{}maxInputLength[0]
         final fun <get-maxInputLength>(): kotlin/Int // com.theakram.helium/ParserLimits.maxInputLength.<get-maxInputLength>|<get-maxInputLength>(){}[0]
+    final val maxNodes // com.theakram.helium/ParserLimits.maxNodes|{}maxNodes[0]
+        final fun <get-maxNodes>(): kotlin/Int // com.theakram.helium/ParserLimits.maxNodes.<get-maxNodes>|<get-maxNodes>(){}[0]
 }
 
 final object com.theakram.helium.tree/Namespaces { // com.theakram.helium.tree/Namespaces|null[0]

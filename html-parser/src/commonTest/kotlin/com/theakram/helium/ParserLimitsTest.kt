@@ -35,6 +35,14 @@ import kotlin.test.assertTrue
 
 internal class ParserLimitsTest {
 
+    private fun TreeNode.descendants(): Sequence<TreeNode> =
+        children.asSequence().flatMap { sequenceOf(it) + it.descendants() }
+
+    private fun TreeNode.all(localName: String): List<TreeNode> =
+        descendants().filter { it.localName == localName }.toList()
+
+    private fun TreeNode.first(localName: String): TreeNode = all(localName).first()
+
     private fun assertExceeds(limit: Limit, block: () -> Unit) =
         assertEquals(limit, assertFailsWith<ParserLimitExceededException> { block() }.limit)
 
@@ -79,6 +87,7 @@ internal class ParserLimitsTest {
         for (value in listOf(0, -1, Int.MIN_VALUE)) {
             assertFailsWith<IllegalArgumentException> { ParserLimits(maxInputLength = value) }
             assertFailsWith<IllegalArgumentException> { ParserLimits(maxDepth = value) }
+            assertFailsWith<IllegalArgumentException> { ParserLimits(maxNodes = value) }
         }
     }
 
@@ -169,12 +178,20 @@ internal class ParserLimitsTest {
             assertExceeds(Limit.DEPTH) { parser.parse("<!doctype html><body>" + tag.repeat(9) + "</x>".repeat(5)) }
             assertEquals(emptyList(), parser.errors, tag)
         }
+        val parser = HTMLParser(ParserLimits(maxDepth = 80))
+        val template = "<div>".repeat(40) + "<template>" + "<div>".repeat(40)
+        assertExceeds(Limit.DEPTH) { parser.parse("<!doctype html>" + template + "</x>".repeat(5)) }
+        assertEquals(emptyList(), parser.errors)
     }
 
     @Test
     fun `an element whose ancestors are removed as it is inserted is not too deep`() {
         // Inserting the option replaces what is in the outer selectedcontent element, which includes the option itself
         assertMaxDepth(6, "<select><selectedcontent><selectedcontent><button><option>")
+        // Deep enough for the parser to have remembered the depths of the div elements
+        val deep = "<div><select><selectedcontent>" + "<div>".repeat(40) + "<option><template for=b><select>"
+        val expected = HTMLParser().parse(deep).outerHtml()
+        assertEquals(expected, HTMLParser(ParserLimits(maxDepth = 47)).parse(deep).outerHtml())
     }
 
     @Test
@@ -240,5 +257,160 @@ internal class ParserLimitsTest {
         val html = (0 until 100_000).joinToString("") { "<p><b a$it>" }
         assertExceeds(Limit.DEPTH) { parser.parse(html) }
         assertExceeds(Limit.DEPTH) { parser.parse("<div>".repeat(1_000_000)) }
+    }
+
+    /** Asserts that [maxNodes] is the least limit that [html] parses with, and that it then gives the same tree. */
+    private fun assertMaxNodes(maxNodes: Int, html: String) {
+        val limited = HTMLParser(ParserLimits(maxNodes = maxNodes))
+        val unlimited = HTMLParser()
+        assertEquals(unlimited.parse(html).outerHtml(), limited.parse(html).outerHtml())
+        assertEquals(unlimited.errors, limited.errors)
+        assertExceeds(Limit.NODES) { HTMLParser(ParserLimits(maxNodes = maxNodes - 1)).parse(html) }
+    }
+
+    @Test
+    fun `the node limit counts each kind of node`() {
+        // The html, head and body elements
+        assertMaxNodes(3, "")
+        assertMaxNodes(4, "<!doctype html>")
+        assertMaxNodes(4, "<!--a-->")
+        assertMaxNodes(4, "<?a b>")
+        assertMaxNodes(4, "a&amp;b\u0000c")
+        assertMaxNodes(6, "<p a=1 b=2>")
+        assertMaxNodes(6, "<svg><![CDATA[a]]><g/>")
+        assertMaxNodes(6, "<template><p>a</template>")
+        // Only the attribute that the html element doesn't have yet
+        assertMaxNodes(5, "<html a=1><html a=2 b=2>")
+    }
+
+    @Test
+    fun `the node limit counts formatting elements that are created again`() {
+        assertMaxNodes(11, "<p><b a=1>x<p>y")
+        assertMaxNodes(7, "<b><p>x</b>")
+    }
+
+    @Test
+    fun `the node limit counts text moved out of a table once`() {
+        // x and y end up in one text node before the table
+        assertMaxNodes(7, "<table>x<tr>y")
+    }
+
+    @Test
+    fun `the node limit counts what copies in a copy start`() {
+        // A copy of an option before a selectedcontent element in a copied select is copied into that one
+        assertMaxNodes(24, "<template for=b><select><selectedcontent><option selected a=1><selectedcontent>" +
+                "<option selected a=1><span id=f>")
+    }
+
+    @Test
+    fun `the node limit stops text that would be copied again and again`() {
+        // Each template adds a character to the option's text, which was copied since the last one
+        val html = "<select><option>" + "x".repeat(50_000) + "<?marker name='a'></option><?marker name='b'></select>" +
+                "<template for=b>" +
+                "<template for=a>x<?marker name='a'></template><selectedcontent></selectedcontent>".repeat(600)
+        assertExceeds(Limit.NODES) { HTMLParser(ParserLimits(maxNodes = 50_000)).parse(html) }
+    }
+
+    @Test
+    fun `the node limit counts copies of the selected option`() {
+        val select = "<select><button><selectedcontent></selectedcontent></button>"
+        assertMaxNodes(11, "$select<option><i a=1>")
+        assertMaxNodes(9, "$select<option>x")
+        assertMaxNodes(9, "$select<option><template>")
+        // The copy of a text counts one more for every 100 characters
+        assertMaxNodes(10, "$select<option>" + "x".repeat(199))
+        assertMaxNodes(11, "$select<option>" + "x".repeat(200))
+        assertMaxNodes(9, "$select<option><!--" + "x".repeat(200) + "-->")
+    }
+
+    @Test
+    fun `the node limit counts nodes that are not in the finished tree`() {
+        // The body element and what is in it make way for the frameset element
+        assertMaxNodes(5, "<p><frameset>")
+        // The copy of x is replaced by the copy of y
+        val select = "<select><button><selectedcontent></selectedcontent></button>"
+        assertMaxNodes(13, "$select<option>x</option><option selected>y")
+    }
+
+    @Test
+    fun `the node limit counts the nodes in a fragment but not the target`() {
+        val target = HTMLParser().parse("<div><p>a<p>b</div>").first("div")
+        val before = target.outerHtml()
+        assertEquals("<p>x</p>", HTMLParser(ParserLimits(maxNodes = 2)).parseFragment("<p>x", target).innerHtml())
+        assertExceeds(Limit.NODES) { HTMLParser(ParserLimits(maxNodes = 1)).parseFragment("<p>x", target) }
+        assertEquals(before, target.outerHtml())
+        // The attributes go on the html element that the fragment is parsed in
+        val html = "<html a=1 b=2>x"
+        HTMLParser(ParserLimits(maxNodes = 3)).parseFragment(html, target)
+        assertExceeds(Limit.NODES) { HTMLParser(ParserLimits(maxNodes = 2)).parseFragment(html, target) }
+    }
+
+    @Test
+    fun `the node limit stops trees that would grow exponentially`() {
+        val html = "<select><button><selectedcontent></button><option><template>".repeat(100)
+        val parser = HTMLParser(ParserLimits(maxNodes = 50_000))
+        assertExceeds(Limit.NODES) { parser.parse(html) }
+        assertExceeds(Limit.NODES) { parser.parseFragment(html, TreeNode.createElement("div")) }
+        assertEquals("<p>x</p>", parser.parseFragment("<p>x", TreeNode.createElement("div")).innerHtml())
+    }
+
+    @Test
+    fun `the node limit stops trees that would grow with the square of the length`() {
+        val limits = ParserLimits(maxNodes = 50_000)
+        // The spec repeats each of the b elements in each paragraph
+        val formatting = (0 until 3_000).joinToString("", "<p>") { "<b a$it>" } + "<p>x".repeat(6_000)
+        assertExceeds(Limit.NODES) { HTMLParser(limits).parse(formatting) }
+        // Copies of an element have copies of its attributes
+        val attributes = (0 until 5_000).joinToString("", "<p><b", ">") { " a$it" } + "<p>x".repeat(5_000)
+        assertExceeds(Limit.NODES) { HTMLParser(limits).parse(attributes) }
+        val selectedcontent = "<select>" + "<selectedcontent></selectedcontent>".repeat(1_000) +
+                "<option>" + "<br>".repeat(2_000)
+        assertExceeds(Limit.NODES) { HTMLParser(limits).parse(selectedcontent) }
+    }
+
+    @Test
+    fun `changes to a finished tree do not count towards the node limit`() {
+        val html = "<select><button><selectedcontent></selectedcontent></button><option>x</option><option>y<i>z</i>"
+        val copied = "<selectedcontent>y<i>z</i></selectedcontent>"
+        val parser = HTMLParser(ParserLimits(maxNodes = 15))
+        val document = parser.parse("<p>a<p>b")
+        val trees = listOf(parser.parse(html), parser.parseFragment(html, TreeNode.createElement("div")))
+        assertExceeds(Limit.NODES) { parser.parse("<br>".repeat(20)) }
+        for (tree in trees) {
+            val options = tree.all("option")
+            repeat(20) {
+                options[1].setAttribute("selected", "")
+                assertTrue(copied in tree.outerHtml(), tree.outerHtml())
+                options[1].removeAttribute("selected")
+                options[0].setAttribute("selected", "")
+                options[0].removeAttribute("selected")
+                options[0].appendChild(TreeNode.createElement("i"))
+            }
+        }
+        repeat(20) { document.first("body").appendChild(TreeNode.createElement("br")) }
+    }
+
+    @Test
+    fun `a parser can be used again wherever the node limit stopped it`() {
+        val select = "<select><button><selectedcontent></selectedcontent></button><option>"
+        val html = "<!doctype html><form><table a=1>x<tr><td><b><p>y</b></table>" +
+                "$select<p>x</p><option selected><template>$select<i>y</i></select></template>" +
+                "<option selected>z</select>"
+        val simple = "$select<i>x</i>"
+        val expected = HTMLParser().parse(simple).outerHtml()
+        val div = TreeNode.createElement("div")
+        // simple makes 11 nodes
+        var maxNodes = 11
+        while (true) {
+            val parser = HTMLParser(ParserLimits(maxNodes = maxNodes))
+            val exceeded = runCatching { parser.parse(html) }.exceptionOrNull()
+            runCatching { parser.parseFragment(html, div) }
+            assertEquals(emptyList(), div.children)
+            assertEquals(expected, parser.parse(simple).outerHtml(), "maxNodes = $maxNodes")
+            if (exceeded == null) break
+            assertTrue(exceeded is ParserLimitExceededException, exceeded.toString())
+            maxNodes++
+        }
+        assertTrue(maxNodes > 40, "maxNodes = $maxNodes")
     }
 }

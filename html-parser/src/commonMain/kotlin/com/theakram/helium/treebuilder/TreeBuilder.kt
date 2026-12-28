@@ -29,6 +29,7 @@ import com.theakram.helium.ParserLimits
 import com.theakram.helium.tokenization.Token
 import com.theakram.helium.tree.Attribute
 import com.theakram.helium.tree.Namespaces
+import com.theakram.helium.tree.NodeLimit
 import com.theakram.helium.tree.NodeType
 import com.theakram.helium.tree.TreeNode
 import com.theakram.helium.tree.formContentAttributeValue
@@ -46,10 +47,15 @@ internal class TreeBuilder(
     internal val scriptingMode: ScriptingMode = ScriptingMode.NORMAL,
     // Called with the error's code, or null for a parse error the spec gives no dedicated code
     private val onParseError: (code: String?) -> Unit = {},
-    limits: ParserLimits = ParserLimits()
+    private val limits: ParserLimits = ParserLimits()
 ) {
     /** Null without a limit, so that parsing does nothing for it then. */
     private val depthLimit = if (limits.maxDepth == Int.MAX_VALUE) null else DepthLimit(limits.maxDepth)
+
+    /** The count for the current parse. Null without a limit too. */
+    private var nodeLimit = newNodeLimit()
+
+    private fun newNodeLimit() = if (limits.maxNodes == Int.MAX_VALUE) null else NodeLimit(limits.maxNodes)
 
     private var insertionMode: InsertionMode = Initial
     var document: TreeNode = TreeNode.createDocument()
@@ -62,7 +68,8 @@ internal class TreeBuilder(
     private val nodeInsertion = NodeInsertion(
         stack = stack,
         fosterParenting = fosterParenting,
-        getCurrentNode = { currentNode }
+        getCurrentNode = { currentNode },
+        countNode = { countNode() }
     )
     private val formattingElementReconstructor = FormattingElementReconstructor(
         stack = stack,
@@ -282,7 +289,9 @@ internal class TreeBuilder(
         attributes: List<Attribute>,
         intendedParent: TreeNode
     ): TreeNode {
+        countNode(attributes.size)
         val element = TreeNode.createElement(localName = tagName, namespace = namespace, attributes = attributes)
+        element.nodeLimit = nodeLimit
 
         // "If element has an xmlns attribute in the XMLNS namespace whose value is not exactly the same as the
         // element's namespace, that is a parse error. Similarly, if element has an xmlns:xlink attribute in the XMLNS
@@ -330,8 +339,14 @@ internal class TreeBuilder(
         depthLimit?.forgetDepths()
     }
 
-    /** Checks the limits that apply to the finished tree under [root], a document or document fragment. */
-    internal fun checkFinishedTree(root: TreeNode) {
+    /** Must be called before creating a node with [attributeCount] attributes, or adding an attribute to one. */
+    internal fun countNode(attributeCount: Int = 0) {
+        nodeLimit?.countNode(attributeCount)
+    }
+
+    /** Checks the finished tree under [root], a document or document fragment, and stops counting its nodes. */
+    internal fun finishParsing(root: TreeNode) {
+        nodeLimit?.parsingStopped()
         depthLimit?.checkTree(root)
     }
 
@@ -345,10 +360,12 @@ internal class TreeBuilder(
         get() = nodeInsertion.insertionTargetRedirectionMap
 
     internal fun insertComment(data: String, insertionLocation: InsertionLocation? = null) {
+        countNode()
         nodeInsertion.insertComment(data, insertionLocation)
     }
 
     internal fun insertProcessingInstruction(target: String, data: String, insertionLocation: InsertionLocation? = null) {
+        countNode()
         nodeInsertion.insertProcessingInstruction(target, data, insertionLocation)
     }
 
@@ -358,6 +375,7 @@ internal class TreeBuilder(
      */
     internal fun insertDoctype(name: String, publicId: String, systemId: String) {
         if (document.children.none { it.type == NodeType.DOCUMENT_TYPE || it.type == NodeType.ELEMENT }) {
+            countNode()
             document.appendChild(TreeNode.createDocumentType(name, publicId, systemId))
         }
     }
@@ -471,7 +489,9 @@ internal class TreeBuilder(
             element.attributes.filter { it.namespace == null }.mapTo(HashSet()) { it.localName }
         }
         for ((name, value) in attributes) {
-            if (names.add(name)) element.appendAttribute(Attribute(localName = name, value = value))
+            if (!names.add(name)) continue
+            countNode()
+            element.appendAttribute(Attribute(localName = name, value = value))
         }
     }
 
@@ -486,6 +506,7 @@ internal class TreeBuilder(
         document = TreeNode.createDocument()
         // It would keep the nodes of the earlier trees in memory
         depthLimit?.forgetDepths()
+        nodeLimit = newNodeLimit()
         contextElement = null
         contextElementStartTag = null
         headElement = null

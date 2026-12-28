@@ -486,6 +486,12 @@ public class TreeNode internal constructor(
     }
 
     /**
+     * For an element that a parser with a limit on the number of nodes created, or a copy of one, that limit. Copying
+     * the element into a selectedcontent element counts towards it until the parser is done.
+     */
+    internal var nodeLimit: NodeLimit? = null
+
+    /**
      * For a tree's root, how many insertions and removals in the tree are under way, and the select elements whose
      * selectedcontent elements their removing steps queued updates for. The spec queues those updates as microtasks;
      * Helium runs them when the outermost insertion or removal finishes, so that they don't change the tree in the
@@ -514,11 +520,12 @@ public class TreeNode internal constructor(
 
     /**
      * Clones this node, and if [subtree] is true its descendants and a template's contents, as the DOM's clone does,
-     * appending the copy to [parent] if it isn't null. Only the state Helium models is copied.
+     * appending the copy to [parent] if it isn't null. Only the state Helium models is copied. Each copy counts towards
+     * [limit].
      *
      * Spec: https://dom.spec.whatwg.org/#concept-node-clone
      */
-    internal fun cloneNode(subtree: Boolean, parent: TreeNode? = null): TreeNode {
+    internal fun cloneNode(subtree: Boolean, parent: TreeNode? = null, limit: NodeLimit? = null): TreeNode {
         // Each node to clone, with the copy its copy is appended to, so that deep trees don't recurse
         val pending = ArrayDeque<Pair<TreeNode, TreeNode?>>()
         pending.addLast(this to parent)
@@ -526,7 +533,9 @@ public class TreeNode internal constructor(
         while (pending.isNotEmpty()) {
             val (node, copyParent) = pending.removeLast()
             // Step 1:
+            limit?.countCopy(node)
             val copy = node.cloneSingleNode()
+            copy.nodeLimit = limit
             if (result == null) result = copy
 
             // Step 3:

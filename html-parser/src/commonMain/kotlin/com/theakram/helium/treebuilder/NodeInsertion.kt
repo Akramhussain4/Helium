@@ -37,7 +37,9 @@ import com.theakram.helium.util.appendUnicode
 internal class NodeInsertion(
     private val stack: StackOfOpenElements,
     private val fosterParenting: FosterParenting,
-    private val getCurrentNode: () -> TreeNode
+    private val getCurrentNode: () -> TreeNode,
+    /** Called before creating a text node. */
+    private val countNode: () -> Unit
 ) {
 
     /**
@@ -155,6 +157,7 @@ internal class NodeInsertion(
             }
             previousSibling.appendData(codePoint)
         } else {
+            countNode()
             val text = TreeNode.createText(StringBuilder(2).appendUnicode(codePoint).toString())
             targetParent.insertBefore(text, referenceChild)
         }

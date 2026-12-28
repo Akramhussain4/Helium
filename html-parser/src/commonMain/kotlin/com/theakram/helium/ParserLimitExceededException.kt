@@ -38,6 +38,9 @@ public class ParserLimitExceededException internal constructor(
         INPUT_LENGTH,
 
         /** [ParserLimits.maxDepth] */
-        DEPTH
+        DEPTH,
+
+        /** [ParserLimits.maxNodes] */
+        NODES
     }
 }

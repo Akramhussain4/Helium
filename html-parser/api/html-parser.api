@@ -31,6 +31,7 @@ public final class com/theakram/helium/ParserLimitExceededException : java/lang/
 public final class com/theakram/helium/ParserLimitExceededException$Limit : java/lang/Enum {
 	public static final field DEPTH Lcom/theakram/helium/ParserLimitExceededException$Limit;
 	public static final field INPUT_LENGTH Lcom/theakram/helium/ParserLimitExceededException$Limit;
+	public static final field NODES Lcom/theakram/helium/ParserLimitExceededException$Limit;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/theakram/helium/ParserLimitExceededException$Limit;
 	public static fun values ()[Lcom/theakram/helium/ParserLimitExceededException$Limit;
@@ -38,10 +39,11 @@ public final class com/theakram/helium/ParserLimitExceededException$Limit : java
 
 public final class com/theakram/helium/ParserLimits {
 	public fun <init> ()V
-	public fun <init> (II)V
-	public synthetic fun <init> (IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (III)V
+	public synthetic fun <init> (IIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getMaxDepth ()I
 	public final fun getMaxInputLength ()I
+	public final fun getMaxNodes ()I
 }
 
 public final class com/theakram/helium/tree/Attribute {
