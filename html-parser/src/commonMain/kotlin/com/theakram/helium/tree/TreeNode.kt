@@ -617,6 +617,66 @@ public class TreeNode internal constructor(
     public val childElements: List<TreeNode>
         get() = children.filter { it.type == NodeType.ELEMENT }
 
+    /**
+     * This node's descendants in tree order, without the node itself. A template element's [templateContent] is not
+     * among them, as in the DOM: call this on [templateContent] to go through it.
+     *
+     * The nodes are looked up as the sequence is read, so changing the tree meanwhile can skip nodes or throw an
+     * exception. Copy it with `toList()` first.
+     *
+     * Spec: https://dom.spec.whatwg.org/#concept-tree-descendant
+     */
+    public fun descendants(): Sequence<TreeNode> = sequence {
+        // The children left to go through at each level, so that deep trees don't recurse
+        val levels = ArrayDeque<Iterator<TreeNode>>()
+        levels.addLast(children.iterator())
+        while (levels.isNotEmpty()) {
+            val siblings = levels.last()
+            if (!siblings.hasNext()) {
+                levels.removeLast()
+                continue
+            }
+            val node = siblings.next()
+            yield(node)
+            if (node.hasChildren()) levels.addLast(node.children.iterator())
+        }
+    }
+
+    /**
+     * The first descendant element in tree order whose ID is [id], or null if there is none. IDs are case-sensitive,
+     * and an empty one matches nothing. Like [descendants], this doesn't look in [templateContent].
+     *
+     * It goes through the tree on each call.
+     *
+     * Spec: https://dom.spec.whatwg.org/#dom-nonelementparentnode-getelementbyid
+     */
+    public fun getElementById(id: String): TreeNode? {
+        // An element whose id attribute is empty has no ID
+        if (id.isEmpty()) return null
+        return descendants().firstOrNull { it.type == NodeType.ELEMENT && it.getAttributeNS(null, "id") == id }
+    }
+
+    /**
+     * The text in this node, as the DOM's textContent getter gives it:
+     * - for an element or document fragment, the data of all text nodes among its [descendants] joined together. That
+     * includes the text in script and style elements, but not comments or [templateContent].
+     * - for a text, CDATA section, comment or processing instruction node, its [data]
+     * - for a document or doctype, null
+     *
+     * Spec: https://dom.spec.whatwg.org/#dom-node-textcontent
+     */
+    public val textContent: String?
+        get() = when (type) {
+            NodeType.ELEMENT, NodeType.DOCUMENT_FRAGMENT -> buildString {
+                for (node in descendants()) {
+                    // A CDATASection node is a Text node
+                    if (node.type == NodeType.TEXT || node.type == NodeType.CDATA_SECTION) append(node.data.orEmpty())
+                }
+            }
+            NodeType.TEXT, NodeType.CDATA_SECTION, NodeType.COMMENT, NodeType.PROCESSING_INSTRUCTION -> data.orEmpty()
+            NodeType.DOCUMENT, NodeType.DOCUMENT_TYPE -> null
+        }
+
     // Helium's documents are all HTML documents, so the DOM's "in the HTML namespace and its node document is an HTML
     // document" condition is just the namespace
     private fun normalizedQualifiedName(qualifiedName: String): String =
