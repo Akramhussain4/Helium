@@ -61,6 +61,10 @@ To update the suites:
 - **Tree construction:** run `scripts/update-tree-construction-tests.sh` with a web-platform-tests commit.
 - **Tokenizer:** update the html5lib-tests submodule, then run `python3 scripts/generate-tokenizer-test3.py`.
 
+After updating the tree construction tests, or the parser versions in `scripts/compare-parsers/run.sh`, run that script
+and update the README's comparison: its text, table and alt text, and the labels, bar widths (440 × the share passed) and
+`aria-label` in both `docs/parsing-tests-*.svg` files.
+
 ## License
 
 Contributions are licensed under the [MIT License](LICENSE).

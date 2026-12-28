@@ -8,6 +8,28 @@ An HTML parser for Kotlin Multiplatform. Helium follows the
 [WHATWG parsing algorithm](https://html.spec.whatwg.org/multipage/parsing.html), so it reads HTML the way browsers do,
 malformed markup included. It's pure Kotlin with no dependencies.
 
+## Comparison
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/parsing-tests-dark.svg">
+  <img alt="Share of 1,931 browser HTML parsing tests passed: Helium 100%, jsoup 98.6%, Validator.nu 91.6%, Ksoup 78.9%" src="docs/parsing-tests-light.svg" width="720">
+</picture>
+
+|                         | Helium               | jsoup        | Validator.nu | Ksoup                |
+|-------------------------|----------------------|--------------|--------------|----------------------|
+| Tests passed (of 1,931) | 1,931                | 1,904        | 1,768        | 1,524                |
+| Platforms               | Kotlin Multiplatform | JVM, Android | JVM          | Kotlin Multiplatform |
+| CSS selectors           | No                   | Yes          | No           | Yes                  |
+
+These are the [tests browsers run](https://github.com/web-platform-tests/wpt/tree/master/html/syntax/parsing/resources),
+and Helium is developed against them. Tests that need JavaScript, or scripting to be on or off, are left out.
+
+Some tests cover features newer than the releases compared. Without the 131 tests with processing instructions, which
+HTML got in June 2026, Validator.nu passes 95.8% and Ksoup 82.2%. Validator.nu 1.4.16 is the latest release of that
+parser on its own, but it is from 2020, so it also misses later changes, such as those to `<select>`.
+
+To check the numbers, run [`scripts/compare-parsers/run.sh`](scripts/compare-parsers/run.sh).
+
 ## Installation
 
 ```kotlin
