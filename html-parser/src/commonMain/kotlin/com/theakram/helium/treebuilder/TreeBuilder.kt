@@ -290,7 +290,8 @@ internal class TreeBuilder(
         intendedParent: TreeNode
     ): TreeNode {
         countNode(attributes.size)
-        val element = TreeNode.createElement(localName = tagName, namespace = namespace, attributes = attributes)
+        val element =
+            TreeNode.createElementUnchecked(localName = tagName, namespace = namespace, attributes = attributes)
         element.nodeLimit = nodeLimit
 
         // "If element has an xmlns attribute in the XMLNS namespace whose value is not exactly the same as the

@@ -127,7 +127,7 @@ internal object ProcessingInstructionAttributes {
     }
 
     // Returns the index after the Name starting at [start], or null if there isn't one
-    private fun endOfName(string: String, start: Int): Int? {
+    fun endOfName(string: String, start: Int): Int? {
         var position = start
         var first = true
         while (position < string.length) {
