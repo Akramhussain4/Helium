@@ -57,6 +57,23 @@ internal class TemplateForTest {
     }
 
     @Test
+    fun `a range ends at its own end processing instruction and not at a nested one`() {
+        val body = body(
+            "<div><?start name=\"a\"?>1<?start name=\"b\"?>2<?end?>3<?end?>4</div><template for=\"a\">new</template>"
+        )
+
+        assertEquals(listOf("new", "4"), body.findChildElement("div")!!.children.map { it.data })
+    }
+
+    @Test
+    fun `a range without an end processing instruction goes up to the last sibling`() {
+        val body = body("<div>1<?start name=\"a\"?>2<b></b></div><p>3</p><template for=\"a\">new</template>")
+
+        assertEquals(listOf("1", "new"), body.findChildElement("div")!!.children.map { it.data })
+        assertEquals(listOf("div", "p"), body.children.map { it.localName })
+    }
+
+    @Test
     fun `template without a matching marker is inserted as usual`() {
         val body = body("<div><?marker name=\"a\"?></div><template for=\"b\"><p>x</p></template>")
 
