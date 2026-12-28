@@ -50,13 +50,6 @@ internal class NodeInsertion(
     private val textNodesAppendedTo = mutableListOf<TreeNode>()
 
     /**
-     * The reference child that [insertCharacter] last looked up among its parent's children, and the index it found
-     * it at, so that each character of a run inserted before the same reference child finds it in constant time.
-     */
-    private var lastReferenceChild: TreeNode? = null
-    private var lastReferenceChildIndex = -1
-
-    /**
      * Spec: https://html.spec.whatwg.org/multipage/parsing.html#appropriate-place-for-inserting-a-node
      */
     fun appropriatePlaceForInsertingNode(overrideTarget: TreeNode? = null): InsertionLocation {
@@ -157,11 +150,7 @@ internal class NodeInsertion(
             return
         }
         // Step 4:
-        val previousSibling = if (referenceChild != null) {
-            targetParent.children.getOrNull(indexOfReferenceChild(targetParent, referenceChild) - 1)
-        } else {
-            targetParent.lastChild
-        }
+        val previousSibling = if (referenceChild != null) referenceChild.previousSibling else targetParent.lastChild
         // Step 5:
         if (previousSibling?.type == NodeType.TEXT) {
             if (!previousSibling.isAppendingData) {
@@ -171,34 +160,13 @@ internal class NodeInsertion(
         } else {
             val text = TreeNode.createText(StringBuilder(2).appendUnicode(codePoint).toString())
             targetParent.insertBefore(text, referenceChild)
-            if (referenceChild != null && referenceChild === lastReferenceChild) {
-                lastReferenceChildIndex++
-            }
         }
-    }
-
-    /**
-     * The index of [referenceChild] among the children of [parent]. The reference child that a run of characters is
-     * inserted before, a table they are foster parented before or the end of a template's patch, can have any number of
-     * siblings on either side, so looking it up each time, as TreeNode.previousSibling does, would make the run
-     * quadratic. Each lookup checks where the last one found it first.
-     */
-    private fun indexOfReferenceChild(parent: TreeNode, referenceChild: TreeNode): Int {
-        val siblings = parent.children
-        if (referenceChild === lastReferenceChild && siblings.getOrNull(lastReferenceChildIndex) === referenceChild) {
-            return lastReferenceChildIndex
-        }
-        lastReferenceChild = referenceChild
-        lastReferenceChildIndex = siblings.indexOf(referenceChild)
-        return lastReferenceChildIndex
     }
 
     /** Turns the data of every text node that [insertCharacter] appended to into a string, once parsing has stopped. */
     fun finishAppendingText() {
         textNodesAppendedTo.forEach { it.finishAppendingData() }
         textNodesAppendedTo.clear()
-        lastReferenceChild = null
-        lastReferenceChildIndex = -1
     }
 
     /**
