@@ -44,6 +44,9 @@ internal object IntegrationPoints {
     fun isMathMLTextIntegrationPoint(node: TreeNode): Boolean =
         node.namespace == Namespaces.MATHML && node.localName in MATHML_TEXT_INTEGRATION_POINTS
 
+    fun isMathMLAnnotationXml(node: TreeNode): Boolean =
+        node.namespace == Namespaces.MATHML && node.localName == "annotation-xml"
+
     /**
      * [startTag] is the start tag token [node] was created for, when it isn't the element's own attributes: the
      * "fake" token of the fragment parsing algorithm's context element.
@@ -53,7 +56,7 @@ internal object IntegrationPoints {
     fun isHTMLIntegrationPoint(node: TreeNode, startTag: Token.StartTag? = null): Boolean = when (node.namespace) {
         // "A MathML annotation-xml element whose start tag token had an attribute with the name "encoding" whose value
         // was an ASCII case-insensitive match for "text/html" [or] "application/xhtml+xml""
-        Namespaces.MATHML -> node.localName == "annotation-xml" &&
+        Namespaces.MATHML -> isMathMLAnnotationXml(node) &&
                 (if (startTag != null) startTag.attributes["encoding"] else startTagEncodingAttributeValue(node))
                     ?.asciiLowercase() in HTML_ENCODINGS
 

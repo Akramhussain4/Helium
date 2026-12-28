@@ -214,13 +214,14 @@ internal object InHead : InsertionMode {
             template.hasAttribute("for") -> {
                 // Step 13 "Keep", 2.1:
                 var scope = treeBuilder.adjustedInsertionLocation(insertionLocation).targetParent
-                // Step 13 "Keep", 2.2:
+                // Step 13 "Keep", 2.2: N/A. Without scripts, the reference child is still in the scope.
+                // Step 13 "Keep", 2.3: The parser only inserts into the body element while it is open.
                 if (isBodyElementOfItsNodeDocument(scope)) {
                     scope = checkNotNull(scope.parent) { "The body element of its node document has a parent" }
                 }
-                // Step 13 "Keep", 2.3:
-                val success = ContentPatching.prepareContentPatching(scope, template)
                 // Step 13 "Keep", 2.4:
+                val success = ContentPatching.prepareContentPatching(scope, template, treeBuilder.contextElement)
+                // Step 13 "Keep", 2.5:
                 if (!success) {
                     treeBuilder.insertElementAtAdjustedInsertionLocation(template, insertionLocation)
                 }
