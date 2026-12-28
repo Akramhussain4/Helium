@@ -55,7 +55,8 @@ internal data object AttributeValueUnquoted : TokenizationState {
                 switchTo(this)
             }
 
-            codePoint.IS(Chars.QuotationMark, Chars.Apostrophe, Chars.LessThan, Chars.Equals, Chars.GraveAccent) -> {
+            codePoint.IS(Chars.QuotationMark, Chars.Apostrophe, Chars.LessThan) ||
+            codePoint.IS(Chars.Equals, Chars.GraveAccent) -> {
                 tokenizer.logParseError("unexpected-character-in-unquoted-attribute-value")
                 tokenizer.currentAttributeValue.appendUnicode(codePoint)
                 switchTo(this)

@@ -37,5 +37,13 @@ internal fun TokenizationState.isAttributeState(): Boolean {
             || this is AttributeValueDoubleQuoted
 }
 
+// One overload per number of characters, since a vararg allocates an array for every check
+
 @Suppress("FunctionName")
-internal fun Int.IS(vararg codepoints: Chars) = codepoints.any { this == it.char.code }
+internal fun Int.IS(char: Chars) = this == char.char.code
+
+@Suppress("FunctionName")
+internal fun Int.IS(first: Chars, second: Chars) = IS(first) || IS(second)
+
+@Suppress("FunctionName")
+internal fun Int.IS(first: Chars, second: Chars, third: Chars) = IS(first) || IS(second) || IS(third)
