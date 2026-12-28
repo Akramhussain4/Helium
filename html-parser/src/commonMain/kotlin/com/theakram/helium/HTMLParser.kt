@@ -32,6 +32,7 @@ import com.theakram.helium.treebuilder.FragmentParser
 import com.theakram.helium.treebuilder.ScriptingMode
 import com.theakram.helium.treebuilder.TokenizerStateType
 import com.theakram.helium.treebuilder.TreeBuilder
+import kotlin.jvm.JvmOverloads
 
 /**
  * Parses HTML documents following the WHATWG HTML parsing algorithm.
@@ -39,11 +40,20 @@ import com.theakram.helium.treebuilder.TreeBuilder
  * A parser can be reused: each call to [parse] or [parseFragment] produces a new, independent tree.
  * Instances are not thread-safe.
  *
+ * @param limits the most to parse before throwing a [ParserLimitExceededException], for HTML from sources you don't
+ * trust. There are no limits by default.
  * @param scriptingEnabled whether to parse as a browser with scripting enabled does, which is the default.
  * The only difference is `<noscript>`: with scripting enabled its content is raw text, and with scripting
  * disabled it is parsed as markup.
  */
-public class HTMLParser(private val scriptingEnabled: Boolean = true) {
+public class HTMLParser @JvmOverloads constructor(
+    private val limits: ParserLimits,
+    private val scriptingEnabled: Boolean = true
+) {
+
+    /** Creates a parser without limits. */
+    @JvmOverloads
+    public constructor(scriptingEnabled: Boolean = true) : this(ParserLimits(), scriptingEnabled)
 
     private val _errors = mutableListOf<ParseError>()
     private val tokenizer = Tokenizer(
@@ -54,16 +64,18 @@ public class HTMLParser(private val scriptingEnabled: Boolean = true) {
     private val treeBuilder = TreeBuilder(
         onSwitchTokenizerState = ::switchTokenizerState,
         scriptingMode = if (scriptingEnabled) ScriptingMode.NORMAL else ScriptingMode.DISABLED,
-        onParseError = { code -> handleParseError(code, tokenizer.currentPosition) }
+        onParseError = { code -> handleParseError(code, tokenizer.currentPosition) },
+        limits = limits
     )
 
-    /** The document produced by the most recent call to [parse]. */
+    /** The document produced by the most recent call to [parse], or an empty one if that exceeded one of the limits. */
     public val document: TreeNode
         get() = treeBuilder.document
 
     /**
      * The parse errors of the most recent call to [parse] or [parseFragment], in the order they occurred: both the
-     * tokenizer's and those of tree construction.
+     * tokenizer's and those of tree construction. If that call exceeded one of the limits, these are the ones before it
+     * stopped.
      */
     public val errors: List<ParseError>
         get() = _errors.toList()
@@ -73,12 +85,23 @@ public class HTMLParser(private val scriptingEnabled: Boolean = true) {
      *
      * Like a browser, the parser recovers from malformed markup instead of rejecting it, recording a
      * [ParseError] in [errors] for each parse error.
+     *
+     * @throws ParserLimitExceededException if [html] exceeds one of the parser's limits, which it doesn't have by
+     * default. The parser can still be used afterwards.
      */
     public fun parse(html: String): TreeNode {
         _errors.clear()
         tokenizer.reset()
         treeBuilder.reset()
-        tokenizer.tokenize(html)
+        checkLength(html)
+        try {
+            tokenizer.tokenize(html)
+            treeBuilder.checkFinishedTree(document)
+        } catch (e: ParserLimitExceededException) {
+            // Frees the tree, which can be large
+            treeBuilder.reset()
+            throw e
+        }
         return document
     }
 
@@ -88,16 +111,31 @@ public class HTMLParser(private val scriptingEnabled: Boolean = true) {
      * table row, for example, and content of an `<svg>` target is SVG.
      *
      * [target] is an element, or a template's contents, and is not modified.
+     *
+     * @throws ParserLimitExceededException if [html] exceeds one of the parser's limits, which it doesn't have by
+     * default. The parser can still be used afterwards.
      */
     public fun parseFragment(html: String, target: TreeNode): TreeNode {
         _errors.clear()
+        checkLength(html)
         return FragmentParser.parseFragment(
             target = target,
             input = html,
             scriptingMode = ScriptingMode.INERT,
             isContextDocumentScriptingDisabled = !scriptingEnabled,
-            onParseError = ::handleParseError
+            onParseError = ::handleParseError,
+            limits = limits
         )
+    }
+
+    private fun checkLength(html: String) {
+        if (html.length > limits.maxInputLength) {
+            throw ParserLimitExceededException(
+                ParserLimitExceededException.Limit.INPUT_LENGTH,
+                "The input has ${html.length} UTF-16 code units, more than ParserLimits.maxInputLength, " +
+                        "${limits.maxInputLength}"
+            )
+        }
     }
 
     private fun handleParseError(code: String?, position: Int) {

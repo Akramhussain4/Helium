@@ -220,6 +220,7 @@ internal class AdoptionAgencyAlgorithm(
                     treeBuilder.adjustedInsertionLocation(InsertionLocation(newElement, null))
                 belowIndex++
             }
+            treeBuilder.openElementsMoved()
         }
     }
 

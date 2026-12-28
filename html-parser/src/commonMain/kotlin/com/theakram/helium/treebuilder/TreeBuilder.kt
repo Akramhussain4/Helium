@@ -25,6 +25,7 @@
 
 package com.theakram.helium.treebuilder
 
+import com.theakram.helium.ParserLimits
 import com.theakram.helium.tokenization.Token
 import com.theakram.helium.tree.Attribute
 import com.theakram.helium.tree.Namespaces
@@ -44,8 +45,12 @@ internal class TreeBuilder(
     /** Spec: https://html.spec.whatwg.org/multipage/parsing.html#scripting-mode */
     internal val scriptingMode: ScriptingMode = ScriptingMode.NORMAL,
     // Called with the error's code, or null for a parse error the spec gives no dedicated code
-    private val onParseError: (code: String?) -> Unit = {}
+    private val onParseError: (code: String?) -> Unit = {},
+    limits: ParserLimits = ParserLimits()
 ) {
+    /** Null without a limit, so that parsing does nothing for it then. */
+    private val depthLimit = if (limits.maxDepth == Int.MAX_VALUE) null else DepthLimit(limits.maxDepth)
+
     private var insertionMode: InsertionMode = Initial
     var document: TreeNode = TreeNode.createDocument()
         private set
@@ -317,6 +322,17 @@ internal class TreeBuilder(
 
     internal fun insertElementAtAdjustedInsertionLocation(element: TreeNode, overrideLocation: InsertionLocation? = null) {
         nodeInsertion.insertElementAtAdjustedInsertionLocation(element, overrideLocation)
+        depthLimit?.checkInserted(element)
+    }
+
+    /** Must be called once nodes that elements can still be inserted into were moved. */
+    internal fun openElementsMoved() {
+        depthLimit?.forgetDepths()
+    }
+
+    /** Checks the limits that apply to the finished tree under [root], a document or document fragment. */
+    internal fun checkFinishedTree(root: TreeNode) {
+        depthLimit?.checkTree(root)
     }
 
     internal fun appropriatePlaceForInsertingNode(overrideTarget: TreeNode? = null): InsertionLocation =
