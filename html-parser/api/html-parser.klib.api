@@ -88,6 +88,8 @@ final class com.theakram.helium.tree/TreeNode { // com.theakram.helium.tree/Tree
         final fun <get-publicId>(): kotlin/String? // com.theakram.helium.tree/TreeNode.publicId.<get-publicId>|<get-publicId>(){}[0]
     final val systemId // com.theakram.helium.tree/TreeNode.systemId|{}systemId[0]
         final fun <get-systemId>(): kotlin/String? // com.theakram.helium.tree/TreeNode.systemId.<get-systemId>|<get-systemId>(){}[0]
+    final val textContent // com.theakram.helium.tree/TreeNode.textContent|{}textContent[0]
+        final fun <get-textContent>(): kotlin/String? // com.theakram.helium.tree/TreeNode.textContent.<get-textContent>|<get-textContent>(){}[0]
     final val type // com.theakram.helium.tree/TreeNode.type|{}type[0]
         final fun <get-type>(): com.theakram.helium.tree/NodeType // com.theakram.helium.tree/TreeNode.type.<get-type>|<get-type>(){}[0]
 
@@ -104,9 +106,11 @@ final class com.theakram.helium.tree/TreeNode { // com.theakram.helium.tree/Tree
         final fun <get-templateContent>(): com.theakram.helium.tree/TreeNode? // com.theakram.helium.tree/TreeNode.templateContent.<get-templateContent>|<get-templateContent>(){}[0]
 
     final fun appendChild(com.theakram.helium.tree/TreeNode) // com.theakram.helium.tree/TreeNode.appendChild|appendChild(com.theakram.helium.tree.TreeNode){}[0]
+    final fun descendants(): kotlin.sequences/Sequence<com.theakram.helium.tree/TreeNode> // com.theakram.helium.tree/TreeNode.descendants|descendants(){}[0]
     final fun findChildElement(kotlin/String): com.theakram.helium.tree/TreeNode? // com.theakram.helium.tree/TreeNode.findChildElement|findChildElement(kotlin.String){}[0]
     final fun getAttribute(kotlin/String): kotlin/String? // com.theakram.helium.tree/TreeNode.getAttribute|getAttribute(kotlin.String){}[0]
     final fun getAttributeNS(kotlin/String?, kotlin/String): kotlin/String? // com.theakram.helium.tree/TreeNode.getAttributeNS|getAttributeNS(kotlin.String?;kotlin.String){}[0]
+    final fun getElementById(kotlin/String): com.theakram.helium.tree/TreeNode? // com.theakram.helium.tree/TreeNode.getElementById|getElementById(kotlin.String){}[0]
     final fun hasAttribute(kotlin/String): kotlin/Boolean // com.theakram.helium.tree/TreeNode.hasAttribute|hasAttribute(kotlin.String){}[0]
     final fun hasAttributeNS(kotlin/String?, kotlin/String): kotlin/Boolean // com.theakram.helium.tree/TreeNode.hasAttributeNS|hasAttributeNS(kotlin.String?;kotlin.String){}[0]
     final fun hasChildren(): kotlin/Boolean // com.theakram.helium.tree/TreeNode.hasChildren|hasChildren(){}[0]
