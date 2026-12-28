@@ -45,9 +45,8 @@ internal object InBodyHelpers {
      * body element, or the html element, which is a parse error at the end of the body.
      */
     fun hasNodeNotAllowedAtEndOfBody(treeBuilder: TreeBuilder): Boolean =
-        treeBuilder.elementStack.any { node ->
-            node.namespace != Namespaces.HTML || node.localName !in ELEMENTS_ALLOWED_AT_END_OF_BODY
-        }
+        ELEMENTS_ALLOWED_AT_END_OF_BODY.sumOf { treeBuilder.openElementRanks.countOfHtml(it) } <
+                treeBuilder.openElementCount
 
     /** Whether this is the fragment case with a select context element, where select and input are ignored. */
     fun isSelectContext(treeBuilder: TreeBuilder): Boolean {

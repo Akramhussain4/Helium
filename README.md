@@ -70,8 +70,12 @@ noScriptParser.parse("<noscript><p>Hi</noscript>").innerHtml(scriptingEnabled = 
 ## Untrusted HTML
 
 - **Helium isn't a sanitizer.** Scripts and event handlers stay in the tree and in the HTML it writes.
-- **Limit the input size.** Ordinary HTML parses in linear time, but the spec's algorithm is quadratic for some crafted
-  input: 50 KB can fill a 1 GB heap.
+- **Limit the input size.** Ordinary HTML parses in linear time, but for some crafted input time or memory grows with
+  the square of its length or faster, so 50 KB can fill a 1 GB heap. Some examples:
+  - many unclosed formatting elements with different attributes, such as `<b a><b b>`, which the spec repeats in every
+    later paragraph
+  - form controls, options, elements with an ID and misnested formatting elements in very deep markup
+  - many `<selectedcontent>` elements in one `<select>`, which each copy the selected option
 
 ## Conformance
 

@@ -113,6 +113,9 @@ internal class StackOfOpenElements {
     /** The index of the element whose rank is [rank], or -1 if [rank] is -1. */
     fun indexOfRank(rank: Int): Int = if (rank == -1) -1 else elementRanks.indexOf(rank)
 
+    /** The index of the last HTML element whose tag name is one of [tagNames], or -1 if there is none. */
+    fun indexOfLastHtmlElement(tagNames: Set<String>): Int = indexOfRank(ranks.lastHtml(tagNames))
+
     fun replaceAt(index: Int, element: TreeNode) {
         val rank = elementRanks[index]
         ranks.remove(elements[index], kinds[index], rank)
@@ -140,8 +143,6 @@ internal class StackOfOpenElements {
     inline fun findLast(predicate: (TreeNode) -> Boolean): TreeNode? {
         return elements.findLast(predicate)
     }
-
-    inline fun indexOfLast(predicate: (TreeNode) -> Boolean): Int = elements.indexOfLast(predicate)
 
     operator fun get(index: Int): TreeNode = elements[index]
 

@@ -442,6 +442,23 @@ internal class TreeBuilder(
     internal fun createImplicitElement(tagName: String): TreeNode =
         insertElement(tagName = tagName, namespace = Namespaces.HTML, attributes = emptyList())
 
+    /**
+     * The names of the attributes, those in no namespace, of each element that [addMissingAttributes] was called for.
+     * Any number of html and body start tags can each add one, so they aren't looked for in the element's attributes.
+     */
+    private val attributeNames = HashMap<TreeNode, HashSet<String>>()
+
+    /** Adds each of a token's [attributes] that [element] doesn't have to it, as an html or body start tag does. */
+    internal fun addMissingAttributes(element: TreeNode, attributes: Map<String, String>) {
+        if (attributes.isEmpty()) return
+        val names = attributeNames.getOrPut(element) {
+            element.attributes.filter { it.namespace == null }.mapTo(HashSet()) { it.localName }
+        }
+        for ((name, value) in attributes) {
+            if (names.add(name)) element.appendAttribute(Attribute(localName = name, value = value))
+        }
+    }
+
     internal fun insertCharacter(codePoint: Int) {
         nodeInsertion.insertCharacter(codePoint)
     }
@@ -464,6 +481,7 @@ internal class TreeBuilder(
         nodeInsertion.insertionTargetRedirectionMap.clear()
         nodeInsertion.finishAppendingText()
         pendingTableCharacterTokens.clear()
+        attributeNames.clear()
     }
 
     internal fun toTreeString(): String {

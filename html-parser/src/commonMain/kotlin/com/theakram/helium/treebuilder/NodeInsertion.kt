@@ -25,7 +25,6 @@
 
 package com.theakram.helium.treebuilder
 
-import com.theakram.helium.tree.Namespaces
 import com.theakram.helium.tree.NodeType
 import com.theakram.helium.tree.TreeNode
 import com.theakram.helium.util.appendUnicode
@@ -68,9 +67,7 @@ internal class NodeInsertion(
         // Step 3:
         if (fosterParenting.isEnabled && TreeConstructionConstants.requiresFosterParenting(targetParent)) {
             // Step 3.1:
-            val lastTemplateOrTableIndex = stack.indexOfLast {
-                it.namespace == Namespaces.HTML && (it.localName == "template" || it.localName == "table")
-            }
+            val lastTemplateOrTableIndex = stack.indexOfLastHtmlElement(TEMPLATE_OR_TABLE)
             // Step 3.2:
             if (lastTemplateOrTableIndex == -1) {
                 return InsertionLocation(stack[0], null)
@@ -219,5 +216,9 @@ internal class NodeInsertion(
         val (targetParent, referenceChild) = adjustedInsertionLocation(insertionLocation)
         // Steps 5-6:
         targetParent.insertBefore(TreeNode.createProcessingInstruction(target, data), referenceChild)
+    }
+
+    private companion object {
+        val TEMPLATE_OR_TABLE = setOf("template", "table")
     }
 }

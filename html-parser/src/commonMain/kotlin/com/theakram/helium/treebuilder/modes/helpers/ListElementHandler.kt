@@ -8,16 +8,11 @@
 package com.theakram.helium.treebuilder.modes.helpers
 
 import com.theakram.helium.tree.Attribute
-import com.theakram.helium.tree.Namespaces
-import com.theakram.helium.tree.TreeNode
 import com.theakram.helium.treebuilder.InsertionModeTransition
 import com.theakram.helium.treebuilder.TreeBuilder
-import com.theakram.helium.treebuilder.TreeConstructionConstants
 import com.theakram.helium.treebuilder.continueInCurrentMode
 
 internal object ListElementHandler {
-
-    private val ADDRESS_DIV_P = setOf("address", "div", "p")
 
     /** A start tag whose tag name is "li". */
     fun handleLiStartTag(treeBuilder: TreeBuilder, attributes: List<Attribute>): InsertionModeTransition {
@@ -25,16 +20,7 @@ internal object ListElementHandler {
         treeBuilder.setFramesetNotOk()
 
         // Steps 2-5:
-        for (node in treeBuilder.elementStack.asReversed()) {
-            // Step 3: Loop
-            if (InBodyHelpers.isHtmlElement(node, "li")) {
-                closeListItem(treeBuilder, "li")
-                break
-            }
-
-            // Step 4:
-            if (isSpecialButNotAddressDivOrP(node)) break
-        }
+        if (isReachedGoingUp(treeBuilder, "li")) closeListItem(treeBuilder, "li")
 
         // Step 6: Done
         if (treeBuilder.hasElementInButtonScope("p")) {
@@ -56,21 +42,10 @@ internal object ListElementHandler {
         treeBuilder.setFramesetNotOk()
 
         // Steps 2-6:
-        for (node in treeBuilder.elementStack.asReversed()) {
-            // Step 3: Loop
-            if (InBodyHelpers.isHtmlElement(node, "dd")) {
-                closeListItem(treeBuilder, "dd")
-                break
-            }
-
-            // Step 4:
-            if (InBodyHelpers.isHtmlElement(node, "dt")) {
-                closeListItem(treeBuilder, "dt")
-                break
-            }
-
-            // Step 5:
-            if (isSpecialButNotAddressDivOrP(node)) break
+        if (isReachedGoingUp(treeBuilder, "dd")) {
+            closeListItem(treeBuilder, "dd")
+        } else if (isReachedGoingUp(treeBuilder, "dt")) {
+            closeListItem(treeBuilder, "dt")
         }
 
         // Step 7: Done
@@ -116,8 +91,11 @@ internal object ListElementHandler {
         treeBuilder.popUntil(tagName)
     }
 
-    // In the special category, but not an address, div, or p element
-    private fun isSpecialButNotAddressDivOrP(node: TreeNode): Boolean =
-        TreeConstructionConstants.isSpecialElement(node) &&
-            !(node.namespace == Namespaces.HTML && node.localName in ADDRESS_DIV_P)
+    // Whether the loops of the li, dd and dt start tags, which go up the stack from the current node, reach an HTML
+    // element with the tag name before one that ends them: an element in the special category that isn't an address,
+    // div, or p element. The li, dd and dt elements are such elements themselves, so the loops never get past the last
+    // one, which there always is, since the html element is one too.
+    private fun isReachedGoingUp(treeBuilder: TreeBuilder, tagName: String): Boolean =
+        treeBuilder.openElementRanks.lastHtml(tagName) ==
+                treeBuilder.openElementRanks.lastSpecialExceptAddressDivOrP()
 }

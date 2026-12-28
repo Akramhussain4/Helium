@@ -57,70 +57,73 @@ internal class InsertionModeResetter(
 
         // Step 1:
         var last = false
-        // Step 2:
-        var nodeIndex = stack.size - 1
+        // Step 2, skipping the nodes that none of the steps below are for. The topmost node is an html element, so
+        // there is always one that they are for.
+        val nodeIndex = stack.indexOfLastHtmlElement(ELEMENTS_WITH_A_STEP)
+        var node = stack[nodeIndex]
 
-        while (true) {
-            var node = stack[nodeIndex]
+        // Step 3:
+        if (nodeIndex == 0) {
+            last = true
+            // Fragment case
+            getContextElement()?.let { node = it }
+        }
 
-            // Step 3:
-            if (nodeIndex == 0) {
-                last = true
-                // Fragment case
-                getContextElement()?.let { node = it }
-            }
+        if (node.namespace == Namespaces.HTML) {
+            when (node.localName) {
+                // Step 4:
+                "td", "th" -> if (!last) return InCell
 
-            if (node.namespace == Namespaces.HTML) {
-                when (node.localName) {
-                    // Step 4:
-                    "td", "th" -> if (!last) return InCell
+                // Step 5:
+                "tr" -> return InRow
 
-                    // Step 5:
-                    "tr" -> return InRow
+                // Step 6:
+                "tbody", "thead", "tfoot" -> return InTableBody
 
-                    // Step 6:
-                    "tbody", "thead", "tfoot" -> return InTableBody
+                // Step 7:
+                "caption" -> return InCaption
 
-                    // Step 7:
-                    "caption" -> return InCaption
+                // Step 8:
+                "colgroup" -> return InColumnGroup
 
-                    // Step 8:
-                    "colgroup" -> return InColumnGroup
+                // Step 9:
+                "table" -> return InTable
 
-                    // Step 9:
-                    "table" -> return InTable
+                // Step 10:
+                "template" -> return checkNotNull(getCurrentTemplateInsertionMode()) {
+                    "The stack of template insertion modes is empty while a template element is open"
+                }
 
-                    // Step 10:
-                    "template" -> return checkNotNull(getCurrentTemplateInsertionMode()) {
-                        "The stack of template insertion modes is empty while a template element is open"
-                    }
+                // Step 11:
+                "head" -> if (!last) return InHead
 
-                    // Step 11:
-                    "head" -> if (!last) return InHead
+                // Step 12:
+                "body" -> return InBody
 
-                    // Step 12:
-                    "body" -> return InBody
+                // Step 13: (fragment case)
+                "frameset" -> return InFrameSet
 
-                    // Step 13: (fragment case)
-                    "frameset" -> return InFrameSet
-
-                    // Step 14:
-                    "html" -> return if (getHeadElement() == null) {
-                        // Step 14.1: (fragment case)
-                        BeforeHead
-                    } else {
-                        // Step 14.2:
-                        AfterHead
-                    }
+                // Step 14:
+                "html" -> return if (getHeadElement() == null) {
+                    // Step 14.1: (fragment case)
+                    BeforeHead
+                } else {
+                    // Step 14.2:
+                    AfterHead
                 }
             }
-
-            // Step 15: (fragment case)
-            if (last) return InBody
-
-            // Step 16:
-            nodeIndex--
-            // Step 17: Return to the step labeled loop.
         }
+
+        // Step 15: (fragment case)
+        // Steps 16-17 would go on with the previous node, but one of the steps above has returned for any other node
+        return InBody
+    }
+
+    private companion object {
+        /** The HTML elements that one of steps 4 to 14 is for. */
+        val ELEMENTS_WITH_A_STEP = setOf(
+            "td", "th", "tr", "tbody", "thead", "tfoot", "caption", "colgroup", "table", "template", "head", "body",
+            "frameset", "html"
+        )
     }
 }
