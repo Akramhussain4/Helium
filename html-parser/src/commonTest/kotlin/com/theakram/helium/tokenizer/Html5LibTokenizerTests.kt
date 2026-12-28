@@ -34,7 +34,6 @@ import com.theakram.helium.tokenization.states.RCData
 import com.theakram.helium.tokenization.states.RawText
 import com.theakram.helium.tokenization.states.ScriptData
 import com.theakram.helium.tokenizer.helpers.Json
-import com.theakram.helium.tokenizer.helpers.KnownTokenizerFailures
 import com.theakram.helium.util.appendUnicode
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
@@ -46,8 +45,7 @@ import kotlin.test.fail
 
 /**
  * Runs the html5lib tokenizer tests straight from their JSON files, comparing both the tokens and the parse error
- * codes, in order. Error positions are not compared: the spec doesn't define them. A test listed in
- * [KnownTokenizerFailures] must still produce the expected tokens, and exactly the errors recorded there.
+ * codes, in order. Error positions are not compared: the spec doesn't define them.
  *
  * Source: https://github.com/html5lib/html5lib-tests/tree/master/tokenizer
  */
@@ -73,11 +71,7 @@ internal class Html5LibTokenizerTests {
     @Test
     fun runAllTokenizerTests() {
         val failures = mutableListOf<String>()
-        val changedKnownFailures = mutableListOf<String>()
-        val fixedKnownFailures = mutableListOf<String>()
-        val seenIds = mutableSetOf<String>()
         var passed = 0
-        var known = 0
 
         for (file in files) {
             @Suppress("UNCHECKED_CAST")
@@ -88,25 +82,16 @@ internal class Html5LibTokenizerTests {
                 val description = test["description"] as String
                 val occurrence = occurrences.getOrElse(description) { 0 } + 1
                 occurrences[description] = occurrence
-                // Some descriptions repeat within a file, so those are numbered to keep every id unique
+                // Some descriptions repeat within a file, so those are numbered to tell them apart
                 val name = if (descriptionCounts.getValue(description) > 1) "$description [$occurrence]" else description
                 @Suppress("UNCHECKED_CAST")
                 val states = test["initialStates"] as List<String>? ?: listOf("Data state")
                 for (state in states) {
                     val id = "$file: $name ($state)"
-                    check(seenIds.add(id)) { "Duplicate test id $id" }
                     val result = run(test, state)
-                    val knownFailure = KnownTokenizerFailures[id]
-                    val errorsMatch = result.actualErrors == result.expectedErrors
                     when {
-                        // A known failure excuses only the errors it records; the tokens must always match
                         result.tokensMatch != null -> failures += "$id\n${result.tokensMatch}"
-                        knownFailure != null && errorsMatch -> fixedKnownFailures += id
-                        knownFailure != null && result.actualErrors != knownFailure.actualErrors ->
-                            changedKnownFailures += "$id\n  recorded errors: ${knownFailure.actualErrors}\n" +
-                                "  actual errors:   ${result.actualErrors}"
-                        knownFailure != null -> known++
-                        errorsMatch -> passed++
+                        result.actualErrors == result.expectedErrors -> passed++
                         else -> failures += "$id\n  expected errors: ${result.expectedErrors}\n" +
                             "  actual errors:   ${result.actualErrors}"
                     }
@@ -114,16 +99,9 @@ internal class Html5LibTokenizerTests {
             }
         }
 
-        val staleKnownFailures = KnownTokenizerFailures.ids - seenIds
-        println("Tokenizer tests: $passed passed, $known known failures, ${failures.size} failed")
-        val problems = listOf(
-            "tokenizer tests failed" to failures,
-            "known failures now pass; remove them from KnownTokenizerFailures" to fixedKnownFailures,
-            "known failures report different errors than KnownTokenizerFailures records" to changedKnownFailures,
-            "KnownTokenizerFailures entries match no test" to staleKnownFailures.toList()
-        ).filter { it.second.isNotEmpty() }
-        if (problems.isNotEmpty()) {
-            fail(problems.joinToString("\n\n") { (title, ids) -> "${ids.size} $title:\n\n" + ids.joinToString("\n\n") })
+        println("Tokenizer tests: $passed passed, ${failures.size} failed")
+        if (failures.isNotEmpty()) {
+            fail("${failures.size} tokenizer tests failed:\n\n" + failures.joinToString("\n\n"))
         }
     }
 

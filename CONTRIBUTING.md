@@ -41,10 +41,10 @@ without failing, but `./gradlew compileTestKotlinLinuxX64` still catches code th
 
 ## Conformance tests
 
-The tests record each known difference, with the reason:
+All 7,046 tokenizer runs give the expected tokens and parse errors.
 
-- [`KnownTokenizerFailures`](html-parser/src/commonTest/kotlin/com/theakram/helium/tokenizer/helpers/KnownTokenizerFailures.kt):
-  4 of 7,049 tokenizer runs report other parse errors, or in another order
+The tree construction tests record each known difference, with the reason:
+
 - [`KnownErrorCountDifferences`](html-parser/src/commonTest/kotlin/com/theakram/helium/treebuilder/KnownErrorCountDifferences.kt):
   140 of 3,651 tree construction runs report another number of parse errors
 - [`KnownRoundTripDifferences`](html-parser/src/commonTest/kotlin/com/theakram/helium/treebuilder/KnownRoundTripDifferences.kt):
