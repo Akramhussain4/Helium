@@ -29,6 +29,7 @@ import com.theakram.helium.HTMLParser
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class TreeNodeDataTest {
 
@@ -41,6 +42,19 @@ class TreeNodeDataTest {
         text.appendData('c'.code)
         assertEquals("ab😀c", text.data)
         assertEquals("ab😀c", text.data)
+    }
+
+    @Test
+    fun `part of a string can be appended to data`() {
+        val text = TreeNode.createText("a")
+        text.appendData("xbcx", 1, 3)
+        assertTrue(text.isAppendingData)
+        text.appendData('d'.code)
+        text.appendData("e\uD83D\uDE00", 0, 3)
+        assertEquals("abcde\uD83D\uDE00", text.data)
+        text.appendData("fg", 1, 1)
+        text.appendData("fg", 0, 2)
+        assertEquals("abcde\uD83D\uDE00fg", text.data)
     }
 
     @Test

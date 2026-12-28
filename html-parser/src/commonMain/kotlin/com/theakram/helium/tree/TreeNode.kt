@@ -128,12 +128,19 @@ public class TreeNode internal constructor(
      * its Text node, and a new string each time would make that quadratic.
      */
     internal fun appendData(codePoint: Int) {
-        val builder = dataBuilder ?: StringBuilder(dataString.orEmpty()).also {
+        startAppendingData().appendUnicode(codePoint)
+    }
+
+    /** Appends the characters of [input] from [start] to [end], as [appendData] does for each one. */
+    internal fun appendData(input: String, start: Int, end: Int) {
+        startAppendingData().append(input, start, end)
+    }
+
+    private fun startAppendingData(): StringBuilder =
+        dataBuilder ?: StringBuilder(dataString.orEmpty()).also {
             dataBuilder = it
             dataString = null
         }
-        builder.appendUnicode(codePoint)
-    }
 
     /** Turns the data that [appendData] appended into a string, letting go of the builder. */
     internal fun finishAppendingData() {
