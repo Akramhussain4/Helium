@@ -90,11 +90,29 @@ internal fun TreeNode.updateSelectedcontent(selectedcontent: TreeNode) {
 }
 
 /**
+ * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#is-excluded-from-a-selectedcontent
+ */
+private fun TreeNode.isExcludedFromSelectedcontent(): Boolean = when {
+    type != NodeType.ELEMENT -> false
+    namespace == Namespaces.HTML ->
+        localName == "script" || localName == "frame" || localName == "iframe" || localName == "embed" ||
+            localName == "object"
+
+    else -> namespace == Namespaces.SVG && localName == "script"
+}
+
+/**
  * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#clone-an-option-into-a-selectedcontent
  */
 private fun cloneOptionIntoSelectedcontent(option: TreeNode, selectedcontent: TreeNode) {
-    // Steps 1-2:
-    val clones = option.children.map { it.cloneNode(subtree = true, limit = option.nodeLimit) }
+    // Steps 1-2, with the steps to clone an option's children:
+    val clones = option.children.filterNot { it.isExcludedFromSelectedcontent() }.map {
+        it.cloneNode(
+            subtree = true,
+            limit = option.nodeLimit,
+            excludeDescendant = { node -> node.isExcludedFromSelectedcontent() }
+        )
+    }
 
     // Step 3:
     selectedcontent.replaceAllChildren(clones)
