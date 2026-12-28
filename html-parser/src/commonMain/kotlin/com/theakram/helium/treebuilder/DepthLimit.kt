@@ -81,7 +81,7 @@ internal class DepthLimit(private val maxDepth: Int) {
         return depth
     }
 
-    /** Must be called once the parser has moved nodes that it can still insert elements into. */
+    /** Must be called once the parser has moved nodes that it can still insert elements into, and between parses. */
     fun forgetDepths() {
         if (depths.isNotEmpty()) depths = HashMap()
     }

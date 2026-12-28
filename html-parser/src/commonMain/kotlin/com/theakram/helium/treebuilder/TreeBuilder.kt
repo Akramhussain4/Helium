@@ -484,6 +484,8 @@ internal class TreeBuilder(
         stack.clear()
         // A new document per parse, so trees returned by earlier parses stay intact
         document = TreeNode.createDocument()
+        // It would keep the nodes of the earlier trees in memory
+        depthLimit?.forgetDepths()
         contextElement = null
         contextElementStartTag = null
         headElement = null
