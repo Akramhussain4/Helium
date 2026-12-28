@@ -244,6 +244,26 @@ internal class SelectedContentTest {
         assertEquals(listOf("o0", "o0"), selectedcontents.map { it.contents() })
     }
 
+    // From web-platform-tests' selectedcontent-parser-adoption-agency.html
+    @Test
+    fun `an option that the adoption agency algorithm takes off the stack updates the selectedcontent element`() {
+        val body = body("<select><button><selectedcontent></selectedcontent></button><b><option>X<div>Y</b>Z</option></select>")
+
+        // The option's contents at that time, before the div is moved out of it
+        assertEquals("X<div>Y</div>", body.first("selectedcontent").contents())
+        assertEquals("X", body.first("option").contents())
+    }
+
+    @Test
+    fun `an option that is not selected updates nothing when it leaves the stack`() {
+        // An update would remove "extra"
+        val body = body(
+            "<select><option>a</option><button><selectedcontent>extra</selectedcontent></button><b><option>X<div>Y</b>Z</select>"
+        )
+
+        assertEquals("aextra", body.first("selectedcontent").contents())
+    }
+
     @Test
     fun `cloning deeply nested template contents doesn't recurse`() {
         val html = "<select><button><selectedcontent></button><option>" + "<template>".repeat(20_000) + "x"

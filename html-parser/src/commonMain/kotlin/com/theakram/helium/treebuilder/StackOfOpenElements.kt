@@ -66,13 +66,7 @@ internal class StackOfOpenElements {
         kinds.add(ranks.add(element, rank))
     }
 
-    fun pop(): TreeNode? = currentNode?.also { popped ->
-        removeAt(lastIndex)
-        // "When an option element option is popped off the stack of open elements of an HTML parser or XML parser,
-        // update descendant selectedcontent elements for an option given option."
-        // (https://html.spec.whatwg.org/multipage/form-elements.html#the-option-element)
-        if (popped.isHtmlElement("option")) popped.updateDescendantSelectedcontentsForOption()
-    }
+    fun pop(): TreeNode? = currentNode?.also { removeAt(lastIndex) }
 
     fun popUntil(tagName: String) {
         while (elements.isNotEmpty()) {
@@ -153,9 +147,17 @@ internal class StackOfOpenElements {
         return true
     }
 
+    /**
+     * Spec: https://html.spec.whatwg.org/multipage/parsing.html#remove-an-element-from-the-stack-of-open-elements
+     */
     fun removeAt(index: Int) {
-        ranks.remove(elements.removeAt(index), kinds.removeAt(index), elementRanks[index])
+        // Step 1:
+        val element = elements.removeAt(index)
+        ranks.remove(element, kinds.removeAt(index), elementRanks[index])
         elementRanks.removeAt(index)
+
+        // Step 2: Finish parsing the children of the element. Only the option element's steps for that are run here.
+        if (element.isHtmlElement("option")) element.updateDescendantSelectedcontentsForOption()
     }
 
     /**

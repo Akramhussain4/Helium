@@ -189,8 +189,8 @@ internal fun TreeNode.selectedcontentPostConnectionSteps() {
 
 /**
  * Updates the selectedcontent elements of this option element's select if this option is selected. Besides being the
- * option element's post-connection steps, it runs when the parser pops the option off the stack of open elements, by
- * which time the parser has inserted the option's contents.
+ * option element's post-connection steps, it runs when the parser takes the option off the stack of open elements,
+ * by which time the parser has inserted the option's contents.
  *
  * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#update-descendant-selectedcontent-elements-for-an-option
  */
