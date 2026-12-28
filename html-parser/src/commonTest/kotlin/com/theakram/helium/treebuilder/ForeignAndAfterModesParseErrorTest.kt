@@ -335,4 +335,42 @@ internal class ForeignAndAfterModesParseErrorTest {
         assertEquals(null, element.namespace)
         assertEquals("a", element.localName)
     }
+
+    @Test
+    fun `an end tag without an element between it and a template is one parse error in foreign content`() {
+        assertEquals(1, parse("<!DOCTYPE html><template><svg></div></svg></template>").treeErrors)
+    }
+
+    @Test
+    fun `an end tag in foreign content is two parse errors if the last HTML element is not a template`() {
+        assertEquals(2, parse("<!DOCTYPE html><template><div><svg></x></svg></div></template>").treeErrors)
+
+        // The context element isn't on the stack of open elements
+        assertEquals(2, parseFragment("<svg></x></svg>", TreeNode.createElement(localName = "template")).treeErrors)
+    }
+
+    @Test
+    fun `an SVG element named template is not a template`() {
+        assertEquals(1, parse("<!DOCTYPE html><template><svg><template></x></template></svg></template>").treeErrors)
+        assertEquals(2, parse("<!DOCTYPE html><svg><template></x></template></svg>").treeErrors)
+    }
+
+    @Test
+    fun `an end tag in foreign content in a template does not run the adoption agency algorithm`() {
+        // The b element is still in the list of active formatting elements, so it is reconstructed for the x
+        val html = "<!DOCTYPE html><template><svg><foreignObject><p><b></p></foreignObject></b></svg>x</template>"
+        val result = parse(html)
+        val contents = result.document.findChildElement("html")!!.findChildElement("head")!!.children.single().templateContent!!
+
+        assertEquals("<svg><foreignObject><p><b></b></p></foreignObject></svg><b>x</b>", contents.innerHtml())
+    }
+
+    @Test
+    fun `a template end tag in foreign content closes the template`() {
+        val result = parse("<!DOCTYPE html><template><svg><g></template>x")
+
+        // The current node is not a template element, in foreign content and in the "in head" insertion mode
+        assertEquals(2, result.treeErrors)
+        assertEquals("x", result.document.body().children.single().data)
+    }
 }

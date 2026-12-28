@@ -196,8 +196,12 @@ internal class OpenElementRanks {
     fun isLookedUp(element: TreeNode): Boolean =
         element.namespace == Namespaces.HTML && htmlKinds[element.localName]?.isLookedUp ?: true
 
-    /** How many elements that aren't HTML elements are on the stack from the one whose rank is [rank] on. */
-    fun countOfForeignFrom(rank: Int): Int = foreign.size - foreign.indexOf(rank)
+    /** How many elements that aren't HTML elements are on the stack from the element whose rank is [rank] on. */
+    fun countOfForeignFrom(rank: Int): Int {
+        val index = foreign.indexOf(rank)
+        // Negative if the element whose rank it is, is an HTML element
+        return foreign.size - if (index >= 0) index else -index - 1
+    }
 
     /** How many HTML elements named [tagName] are on the stack. */
     fun countOfHtml(tagName: String): Int = htmlKinds[tagName]?.ranks?.size ?: 0
