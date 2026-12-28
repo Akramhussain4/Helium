@@ -56,7 +56,7 @@ public class TreeNode internal constructor(
     private val mutableAttributes: MutableList<Attribute> = attributes.toMutableList()
     private val mutableChildren: MutableList<TreeNode> = mutableListOf()
 
-    /** An element's attributes, in the order they were added. */
+    /** An element's attributes, in the order they were added. Other nodes have none. */
     public val attributes: List<Attribute>
         get() = mutableAttributes
 
@@ -108,7 +108,10 @@ public class TreeNode internal constructor(
     /** The data as a string, or null while [dataBuilder] holds it. */
     private var dataString: String? = data
 
-    /** The data of a text, comment or processing instruction node. */
+    /**
+     * The data of a text, CDATA section, comment or processing instruction node. Setting it on another node, such as an
+     * element, doesn't change the tree or its markup: insert a text node instead.
+     */
     public var data: String?
         get() {
             finishAppendingData()
@@ -709,10 +712,12 @@ public class TreeNode internal constructor(
      *
      * @throws IllegalArgumentException if [qualifiedName] is not a valid attribute local name (the DOM's
      * "InvalidCharacterError")
+     * @throws IllegalStateException if this node is not an element
      *
      * Spec: https://dom.spec.whatwg.org/#dom-element-setattribute
      */
     public fun setAttribute(qualifiedName: String, value: String) {
+        checkIsElement()
         require(isValidAttributeLocalName(qualifiedName)) {
             "InvalidCharacterError: \"$qualifiedName\" is not a valid attribute local name"
         }
@@ -733,10 +738,12 @@ public class TreeNode internal constructor(
      *
      * @throws IllegalArgumentException if the name is not valid or doesn't fit the namespace (the DOM's
      * "InvalidCharacterError" and "NamespaceError")
+     * @throws IllegalStateException if this node is not an element
      *
      * Spec: https://dom.spec.whatwg.org/#dom-element-setattributens
      */
     public fun setAttributeNS(namespace: String?, qualifiedName: String, value: String) {
+        checkIsElement()
         val (attributeNamespace, prefix, localName) = validateAndExtract(namespace, qualifiedName)
         setAttributeNS(attributeNamespace, prefix, localName, value)
     }
@@ -748,10 +755,12 @@ public class TreeNode internal constructor(
      *
      * @throws IllegalArgumentException if [prefix] is not a valid namespace prefix or [localName] is not a valid
      * attribute local name
+     * @throws IllegalStateException if this node is not an element
      *
      * Spec: https://dom.spec.whatwg.org/#concept-element-attributes-set-value
      */
     public fun setAttributeNS(namespace: String?, prefix: String?, localName: String, value: String) {
+        checkIsElement()
         requireValidAttributeName(prefix, localName)
         val index = attributeIndexByNamespace(namespace, localName)
         if (index != -1) {
@@ -780,18 +789,24 @@ public class TreeNode internal constructor(
      * Removes the first attribute whose qualified name is [qualifiedName], if there is one. On an HTML element the name
      * is ASCII lowercased first.
      *
+     * @throws IllegalStateException if this node is not an element
+     *
      * Spec: https://dom.spec.whatwg.org/#dom-element-removeattribute
      */
     public fun removeAttribute(qualifiedName: String) {
+        checkIsElement()
         removeAttributeAt(attributeIndexByName(qualifiedName))
     }
 
     /**
      * Removes the attribute in [namespace] with [localName], if there is one.
      *
+     * @throws IllegalStateException if this node is not an element
+     *
      * Spec: https://dom.spec.whatwg.org/#dom-element-removeattributens
      */
     public fun removeAttributeNS(namespace: String?, localName: String) {
+        checkIsElement()
         removeAttributeAt(attributeIndexByNamespace(namespace, localName))
     }
 
@@ -799,6 +814,10 @@ public class TreeNode internal constructor(
         if (index == -1) return
         val removed = mutableAttributes.removeAt(index)
         attributeChanged(removed.namespace, removed.localName, removed.value, null)
+    }
+
+    private fun checkIsElement() {
+        check(type == NodeType.ELEMENT) { "Only elements have attributes, and this is $this" }
     }
 
     /** The attribute change steps Helium models. */
@@ -910,7 +929,23 @@ public class TreeNode internal constructor(
         return this
     }
 
-    private fun treeStringLabel(): String = when (type) {
+    /**
+     * This node alone on one line, for debugging, such as `<p id="a">` for an element or `"b"` for text. It leaves out
+     * an element's other attributes and cuts off what is long. Use [toTreeString] or [outerHtml] for the whole tree.
+     */
+    override fun toString(): String {
+        // One more character than fits is enough to tell that it is cut off, and spares copying long data. This doesn't
+        // read [data], since that would stop the parser from appending to the builder.
+        var label = treeStringLabel((dataBuilder ?: dataString)?.take(MAX_STRING_LENGTH + 1)?.toString())
+        val id = if (type == NodeType.ELEMENT) getAttributeNS(null, "id")?.take(MAX_STRING_LENGTH + 1) else null
+        if (id != null) label = "${label.dropLast(1)} id=\"$id\">"
+        label = label.replace("\n", "\\n").replace("\r", "\\r")
+        if (label.length <= MAX_STRING_LENGTH) return label
+        val end = if (label[MAX_STRING_LENGTH - 1].isHighSurrogate()) MAX_STRING_LENGTH - 1 else MAX_STRING_LENGTH
+        return label.substring(0, end) + "…"
+    }
+
+    private fun treeStringLabel(data: String? = this.data): String = when (type) {
         NodeType.DOCUMENT -> "#document"
         NodeType.DOCUMENT_TYPE ->
             if (publicId.isNullOrEmpty() && systemId.isNullOrEmpty()) {
@@ -934,6 +969,9 @@ public class TreeNode internal constructor(
     }
 
     public companion object {
+        /** The most characters of a node that [toString] gives. */
+        private const val MAX_STRING_LENGTH = 80
+
         private const val HIERARCHY_REQUEST_ERROR =
             "HierarchyRequestError: a node can't be inserted into itself or its descendants"
 
