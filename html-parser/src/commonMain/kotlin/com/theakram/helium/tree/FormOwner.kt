@@ -138,7 +138,7 @@ private fun TreeNode.inclusiveDescendantsById(): Map<String, List<TreeNode>> {
  * subtrees that have never held one.
  */
 private inline fun TreeNode.forEachFormAssociatedInclusiveDescendant(action: (TreeNode) -> Unit) {
-    if (!mayContainFormAssociatedElement) return
+    if (!mayContainFormPart) return
     val pending = ArrayDeque<TreeNode>()
     pending.addLast(this)
     while (pending.isNotEmpty()) {
@@ -146,9 +146,27 @@ private inline fun TreeNode.forEachFormAssociatedInclusiveDescendant(action: (Tr
         if (node.isFormAssociated) action(node)
         for (index in node.children.indices.reversed()) {
             val child = node.children[index]
-            if (child.mayContainFormAssociatedElement) pending.addLast(child)
+            if (child.mayContainFormPart) pending.addLast(child)
         }
     }
+}
+
+/** Sets [TreeNode.mayContainFormPart] on this node and its ancestors. */
+private fun TreeNode.setMayContainFormPart() {
+    var node: TreeNode? = this
+    while (node != null && !node.mayContainFormPart) {
+        node.mayContainFormPart = true
+        node = node.parent
+    }
+}
+
+/**
+ * The elements a form element owns because the parser associated them with it, other than its descendants, for example
+ * those in the cells of a table that the form is an empty child of. Removing the form leaves them behind, and keeping
+ * them here spares looking for them in the whole tree. An element is only here while its parser inserted flag is set.
+ */
+internal class ElementsOutsideForm {
+    val elements = LinkedHashSet<TreeNode>()
 }
 
 /** Elements of a Document that have the same ID. */
@@ -251,9 +269,11 @@ internal class FormOwnerIndex(private val document: TreeNode) {
     }
 
     /**
-     * Resets the form owner of the listed elements whose form attribute is [id], after an element with that ID was
-     * added or removed. They all have the same form owner, so nothing needs doing if the first has the right one. This
-     * check, and setting them all at once, keep it fast when many elements have the same ID.
+     * "Reset the form owners with a form attribute" for the ID [id], after an element with it was added or removed.
+     *
+     * The listed elements whose form attribute is [id] all have the same form owner, so nothing needs doing if the
+     * first has the right one. This check, and setting them all at once, keep it fast when many elements have the same
+     * ID.
      */
     fun resetFormOwnersNaming(id: String) {
         val elements = formAttributeElements[id]
@@ -272,10 +292,7 @@ private fun TreeNode.formOwnerIndex(): FormOwnerIndex =
  * Spec: https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#reset-the-form-owner
  */
 internal fun TreeNode.resetFormOwner() {
-    // Step 1:
-    parserInserted = false
-
-    // Step 2:
+    // Steps 2 to 4:
     // Every input a parser inserts outside a form comes here, so go up the tree once for both the form and the root
     var nearestFormAncestor: TreeNode? = null
     var root = this
@@ -283,45 +300,57 @@ internal fun TreeNode.resetFormOwner() {
         root = root.parent ?: break
         if (nearestFormAncestor == null && root.isHtmlForm()) nearestFormAncestor = root
     }
-    val owner = formOwner
-    if (owner != null && (!isListed || formContentAttributeValue == null) && owner === nearestFormAncestor) return
-
-    // Step 3:
-    formOwner = null
-
-    // Step 4:
-    val formAttribute = formContentAttributeValue
-    if (isListed && formAttribute != null && root.type == NodeType.DOCUMENT) {
-        formOwner = root.formOwnerIndex().formNamed(formAttribute)
-    } else if (nearestFormAncestor != null) {
-        // Step 5:
-        formOwner = nearestFormAncestor
+    val formAttribute = if (isListed) formContentAttributeValue else null
+    val newForm = if (formAttribute != null && root.type == NodeType.DOCUMENT) {
+        root.formOwnerIndex().formNamed(formAttribute)
+    } else {
+        nearestFormAncestor
     }
+
+    resetFormOwnerTo(newForm)
+}
+
+/** The other steps of resetting the form owner, with the form that steps 2 to 4 find. */
+private fun TreeNode.resetFormOwnerTo(newForm: TreeNode?) {
+    // Step 1:
+    if (parserInserted) formOwner?.elementsOutsideForm?.elements?.remove(this)
+    parserInserted = false
+
+    // Steps 5 and 6:
+    formOwner = newForm
 }
 
 /**
- * The form owner parts of inserting [inserted] into a tree: the form-associated elements' insertion steps, run for it
- * and each of its descendants ("If the form-associated element's parser inserted flag is set, then return. Reset the
- * form owner of the form-associated element."), and, when it is inserted into a Document, the reset of the listed
- * elements with a form attribute when "an element with an ID is inserted into" it.
+ * The form owner parts of inserting [inserted] into a tree, which the HTML Standard's insertion steps run for it and
+ * each of its descendants: "If the form-associated element's parser inserted flag is not set, then reset the form owner
+ * of the form-associated element", and, for an element with an ID, "reset the form owners with a form attribute".
  *
- * Spec: https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-owner
+ * Spec: https://html.spec.whatwg.org/multipage/infrastructure.html#html-insertion-steps
  */
 internal fun formOwnerNodeInserted(inserted: TreeNode) {
-    if (inserted.isFormAssociated) inserted.mayContainFormAssociatedElement = true
-    if (inserted.mayContainFormAssociatedElement) {
-        var ancestor = inserted.parent
-        while (ancestor != null && !ancestor.mayContainFormAssociatedElement) {
-            ancestor.mayContainFormAssociatedElement = true
-            ancestor = ancestor.parent
-        }
-    }
+    if (inserted.isFormAssociated) inserted.mayContainFormPart = true
+    if (inserted.mayContainFormPart) inserted.parent?.setMayContainFormPart()
 
     // Only form-associated elements and elements with an ID need anything, so a new element with neither, which is
     // what the parser mostly inserts, is done without walking up to the root
-    if (!inserted.mayContainFormAssociatedElement && inserted.children.isEmpty() && inserted.id == null) return
+    if (!inserted.mayContainFormPart && inserted.children.isEmpty() && inserted.id == null) return
 
-    val root = inserted.root
+    // An element that the parser associated with a form is inserted on its own the first time. If it later stops being
+    // a descendant of the form, one of the two was removed from the other's tree, which resets its form owner.
+    val parserOwner = if (inserted.parserInserted) inserted.formOwner else null
+    var isInParserOwner = false
+    var root = inserted
+    while (true) {
+        root = root.parent ?: break
+        if (root === parserOwner) isInParserOwner = true
+    }
+    if (parserOwner != null && !isInParserOwner) {
+        val outside = parserOwner.elementsOutsideForm
+            ?: ElementsOutsideForm().also { parserOwner.elementsOutsideForm = it }
+        outside.elements.add(inserted)
+        parserOwner.setMayContainFormPart()
+    }
+
     if (root.type == NodeType.DOCUMENT) {
         inserted.forEachFormAssociatedInclusiveDescendant { element ->
             val value = element.formContentAttributeValue
@@ -338,46 +367,76 @@ internal fun formOwnerNodeInserted(inserted: TreeNode) {
 }
 
 /**
- * The form owner parts of removing [removed] from a tree whose root was [oldRoot]: the form-associated elements'
- * removing steps, run for it and each of its descendants (an element whose form owner is no longer in its tree resets
- * it), and, when it is removed from a Document, the reset of the listed elements with a form attribute when "an
- * element with an ID is ... removed from" it.
+ * The form owner parts of removing [removed], which has no parent any more, from a tree whose root was [oldRoot]. The
+ * HTML Standard's removing steps run them for it and each of its descendants.
  *
- * Spec: https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-owner
+ * Spec: https://html.spec.whatwg.org/multipage/infrastructure.html#html-removing-steps
  */
 internal fun formOwnerNodeRemoved(removed: TreeNode, oldRoot: TreeNode) {
-    if (oldRoot.type == NodeType.DOCUMENT) {
+    val wasConnected = oldRoot.type == NodeType.DOCUMENT
+    if (wasConnected) {
         oldRoot.formOwnerIndex?.let { index ->
-            val removedFormAttributeElements = mutableListOf<TreeNode>()
             removed.forEachFormAssociatedInclusiveDescendant { element ->
-                element.formContentAttributeValue?.let {
-                    index.removeFormAttributeElement(element, it)
-                    if (element.isListed) removedFormAttributeElements += element
-                }
+                element.formContentAttributeValue?.let { index.removeFormAttributeElement(element, it) }
             }
+            // "If removedNode is an Element with an ID, then reset the form owners with a form attribute given
+            // oldAncestor's root and << removedNode's ID >>"
             val removedById = removed.inclusiveDescendantsById()
             for ((id, elements) in removedById) index.removeId(id, elements)
-            // The listed elements with a form attribute that were in the Document when the element with an ID left
-            // it: those still in it, and those that left with it
-            if (removedById.isNotEmpty()) {
-                for (id in removedById.keys) index.resetFormOwnersNaming(id)
-                removedFormAttributeElements.forEach { it.resetFormOwner() }
-            }
+            for (id in removedById.keys) index.resetFormOwnersNaming(id)
         }
     }
 
-    removed.forEachFormAssociatedInclusiveDescendant { element ->
-        val owner = element.formOwner
-        if (owner != null && element.root !== owner.root) element.resetFormOwner()
+    if (!removed.mayContainFormPart) return
+    // Each node to go through, and its nearest form ancestor, which spares walking up from each element that is reset
+    val pending = ArrayDeque<TreeNode>()
+    val nearestFormAncestors = ArrayDeque<TreeNode?>()
+    pending.addLast(removed)
+    nearestFormAncestors.addLast(null)
+    while (pending.isNotEmpty()) {
+        val node = pending.removeLast()
+        val nearestFormAncestor = nearestFormAncestors.removeLast()
+
+        // The form HTML element removing steps: "For each form-associated element element that is an inclusive
+        // descendant of oldAncestor's root and whose form owner is removedNode, in tree order: Reset the form owner of
+        // element."
+        // Those whose form attribute names the form were reset above
+        node.elementsOutsideForm?.let { outside ->
+            for (element in outside.elements.toList()) {
+                if (element.root !== removed) element.resetFormOwner()
+            }
+        }
+
+        // "If either of the following is true: removedNode is a form-associated element with a non-null form owner and
+        // removedNode and its form owner are no longer in the same tree; or removedNode is a listed form-associated
+        // element with a form attribute and oldAncestor is connected, then reset the form owner of removedNode"
+        if (node.isFormAssociated) {
+            val owner = node.formOwner
+            if ((owner != null && owner !== nearestFormAncestor && owner.root !== removed) ||
+                (wasConnected && node.isListed && node.formContentAttributeValue != null)
+            ) {
+                // removedNode is not connected any more, so its form attribute doesn't matter
+                node.resetFormOwnerTo(nearestFormAncestor)
+            }
+        }
+
+        val nearestForm = if (node.isHtmlForm()) node else nearestFormAncestor
+        for (index in node.children.indices.reversed()) {
+            val child = node.children[index]
+            if (!child.mayContainFormPart) continue
+            pending.addLast(child)
+            nearestFormAncestors.addLast(nearestForm)
+        }
     }
 }
 
 /**
- * The form owner parts of an attribute change: "When a listed form-associated element's form attribute is set,
- * changed, or removed", and when "the ID of any of the elements in the tree changes", the affected elements reset
- * their form owner. [oldValue] and [newValue] are null when the attribute is absent.
+ * The form owner parts of the HTML Standard's attribute change steps: "If localName is form and element is a listed
+ * form-associated element, then reset the form owner of element", and "if localName is id, then reset the form owners
+ * with a form attribute given element's root and << oldValue, value >>". [oldValue] and [newValue] are null when the
+ * attribute is absent.
  *
- * Spec: https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-owner
+ * Spec: https://html.spec.whatwg.org/multipage/infrastructure.html#html-attribute-change-steps
  */
 internal fun TreeNode.formOwnerAttributeChanged(
     namespace: String?,

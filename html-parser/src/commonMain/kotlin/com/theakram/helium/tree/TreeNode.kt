@@ -227,12 +227,31 @@ public class TreeNode internal constructor(
      */
     internal var parserInserted: Boolean = false
 
-    // Set once this node or a descendant is a form-associated element, so form owner updates can skip the rest. It
-    // isn't cleared when such an element is removed, which only costs a needless look.
-    internal var mayContainFormAssociatedElement: Boolean = false
+    // Set once this node or a descendant is a form-associated element, or a form with [elementsOutsideForm], so form
+    // owner updates can skip the rest. It isn't cleared when such an element is removed, which only costs a needless
+    // look.
+    internal var mayContainFormPart: Boolean = false
+
+    /**
+     * What Helium keeps for some kinds of nodes only: the [formOwnerIndex] of a Document, the [elementsOutsideForm] of
+     * a form element and the [selectState] of a select element. They share a field because each field takes memory in
+     * every node.
+     */
+    private var stateOfKind: Any? = null
 
     // For a Document, what resetting form owners looks up, once it has a listed element with a form attribute
-    internal var formOwnerIndex: FormOwnerIndex? = null
+    internal var formOwnerIndex: FormOwnerIndex?
+        get() = stateOfKind as? FormOwnerIndex
+        set(value) {
+            stateOfKind = value
+        }
+
+    // For a form element, once the parser associated an element with it that isn't its descendant
+    internal var elementsOutsideForm: ElementsOutsideForm?
+        get() = stateOfKind as? ElementsOutsideForm
+        set(value) {
+            stateOfKind = value
+        }
 
     /**
      * Whether this option element is selected. Helium keeps it up to date as the HTML spec says when nodes are
@@ -256,11 +275,9 @@ public class TreeNode internal constructor(
      */
     internal var cachedNearestAncestorSelect: TreeNode? = null
 
-    private var selectStateOrNull: SelectState? = null
-
     /** What Helium keeps for this select element. */
     internal val selectState: SelectState
-        get() = selectStateOrNull ?: SelectState().also { selectStateOrNull = it }
+        get() = stateOfKind as? SelectState ?: SelectState().also { stateOfKind = it }
 
     /**
      * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#selectedcontent-disabled
@@ -290,7 +307,7 @@ public class TreeNode internal constructor(
     }
 
     // Set once this node or a descendant is an option or selectedcontent element, so that inserting and removing nodes
-    // can skip the subtrees without one. Like mayContainFormAssociatedElement, they aren't cleared.
+    // can skip the subtrees without one. Like mayContainFormPart, they aren't cleared.
     internal var mayContainOption: Boolean = false
     internal var mayContainSelectedcontent: Boolean = false
 
