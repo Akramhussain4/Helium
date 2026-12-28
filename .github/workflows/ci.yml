@@ -32,8 +32,8 @@ jobs:
 
       - run: ./gradlew jvmTest checkKotlinAbi
 
-  # Native tests only run on their own OS, so each platform gets its own runner. The slower iOS, tvOS and watchOS
-  # simulator tests only run in the publish workflow's full check.
+  # Native tests only run on their own OS, so each platform gets its own runner. The tests for Apple platforms only run
+  # in the publish workflow's full check: GitHub often has no macOS runner free and cancels the job after 15 minutes.
   test:
     name: ${{ matrix.name }}
     strategy:
@@ -44,7 +44,6 @@ jobs:
           - { name: Wasm, os: ubuntu-latest, task: wasmJsNodeTest }
           - { name: Linux x64, os: ubuntu-latest, task: linuxX64Test, native: true }
           - { name: Windows x64, os: windows-latest, task: mingwX64Test, native: true }
-          - { name: macOS arm64, os: macos-latest, task: macosArm64Test, native: true }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:

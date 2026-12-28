@@ -23,8 +23,8 @@ Clone with submodules, since the tokenizer tests are in one:
 git clone --recurse-submodules https://github.com/Akramhussain4/Helium.git
 ```
 
-CI checks the public API and runs the tests on the JVM, JS, Wasm, Linux x64, Windows x64 and macOS arm64. Before opening
-a pull request, run the ones that work on both macOS and Linux:
+CI checks the public API and runs the tests on the JVM, JS, Wasm, Linux x64 and Windows x64. The Apple tests run before
+each release. Before opening a pull request, run the ones that work on both macOS and Linux:
 
 ```shell
 ./gradlew jvmTest checkKotlinAbi jsNodeTest wasmJsNodeTest
