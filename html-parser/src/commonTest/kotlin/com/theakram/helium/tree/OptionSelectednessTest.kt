@@ -324,7 +324,7 @@ internal class OptionSelectednessTest {
                         if (groupDisabled) newGroup.setAttribute("disabled", "")
                         select.appendChild(newGroup)
                     }
-                    if (select === selects[1]) select.hasRunSelectednessSettingAlgorithm = false
+                    if (select === selects[1]) select.selectState.hasRunSelectednessSettingAlgorithm = false
                     (if (inGroup) select.children.last() else select).appendChild(option)
                 }
                 val (fast, full) = selects.map { select ->

@@ -170,8 +170,8 @@ internal fun TreeNode.runSelectednessSettingAlgorithm(): Boolean {
         hasChanged = true
     }
 
-    selectedOptionAfterLastRun = lastSelectedOption
-    hasRunSelectednessSettingAlgorithm = true
+    selectState.selectedOptionAfterLastRun = lastSelectedOption
+    selectState.hasRunSelectednessSettingAlgorithm = true
 
     // Step 7:
     return hasChanged
@@ -179,7 +179,7 @@ internal fun TreeNode.runSelectednessSettingAlgorithm(): Boolean {
 
 /**
  * Whether the option the selectedness setting algorithm left selected the last time it ran for this select element,
- * [selectedOptionAfterLastRun], can stand in for going through its list of options.
+ * [SelectState.selectedOptionAfterLastRun], can stand in for going through its list of options.
  *
  * After the algorithm runs, at most one option in the list is selected, that one, and if none is and the display
  * size is 1, none is enabled. That still holds when the next run starts: every change to an option's selectedness or
@@ -190,9 +190,9 @@ internal fun TreeNode.runSelectednessSettingAlgorithm(): Boolean {
  * that run left it.
  */
 private fun TreeNode.canUseSelectedOptionAfterLastRun(): Boolean {
-    if (!hasRunSelectednessSettingAlgorithm) return false
+    if (!selectState.hasRunSelectednessSettingAlgorithm) return false
     // The option left selected may have left the list in the same removal, before its removing steps ran
-    val selected = selectedOptionAfterLastRun
+    val selected = selectState.selectedOptionAfterLastRun
     return selected == null || isAncestorOf(selected)
 }
 
@@ -203,14 +203,14 @@ private fun TreeNode.canUseSelectedOptionAfterLastRun(): Boolean {
 private fun TreeNode.runSelectednessSettingAlgorithmAfterInserting(option: TreeNode, inserted: TreeNode): Boolean {
     if (hasContentAttribute("multiple")) return false
     if (!canUseSelectedOptionAfterLastRun()) return runSelectednessSettingAlgorithm()
-    val selected = selectedOptionAfterLastRun
+    val selected = selectState.selectedOptionAfterLastRun
     return when {
         // An earlier option inserted with it already ran the whole algorithm, which left this one selected
         option === selected -> false
 
         // Of two selected options, the one later in tree order stays selected
         option.selectedness && selected == null -> {
-            selectedOptionAfterLastRun = option
+            selectState.selectedOptionAfterLastRun = option
             false
         }
 
@@ -221,7 +221,7 @@ private fun TreeNode.runSelectednessSettingAlgorithmAfterInserting(option: TreeN
                 compareTreeOrder(option, selected, within = this) > 0
             if (optionIsLater) {
                 selected!!.selectedness = false
-                selectedOptionAfterLastRun = option
+                selectState.selectedOptionAfterLastRun = option
             } else {
                 option.selectedness = false
             }
@@ -231,7 +231,7 @@ private fun TreeNode.runSelectednessSettingAlgorithmAfterInserting(option: TreeN
         // With no option selected and none enabled, an enabled option is the first enabled option
         selected == null && hasDisplaySizeOne() && !option.isDisabledOption() -> {
             option.selectedness = true
-            selectedOptionAfterLastRun = option
+            selectState.selectedOptionAfterLastRun = option
             true
         }
 
@@ -246,13 +246,13 @@ private fun TreeNode.runSelectednessSettingAlgorithmAfterInserting(option: TreeN
  */
 private fun TreeNode.runSelectednessSettingAlgorithmAfterRemoving(option: TreeNode): Boolean {
     if (hasContentAttribute("multiple")) return false
-    if (hasRunSelectednessSettingAlgorithm && option === selectedOptionAfterLastRun) {
-        selectedOptionAfterLastRun = null
+    if (selectState.hasRunSelectednessSettingAlgorithm && option === selectState.selectedOptionAfterLastRun) {
+        selectState.selectedOptionAfterLastRun = null
         if (!hasDisplaySizeOne()) return false
         forEachInListOfOptions { listed ->
             if (!listed.isDisabledOption()) {
                 listed.selectedness = true
-                selectedOptionAfterLastRun = listed
+                selectState.selectedOptionAfterLastRun = listed
                 return true
             }
         }
@@ -382,24 +382,56 @@ internal fun TreeNode.mayContainSelectPart(): Boolean =
 
 /**
  * The insertion steps of the option and selectedcontent elements among [inserted] and its descendants, run in tree
- * order: for an option, "update an option's nearest ancestor select given insertedOption", and for a selectedcontent
- * element, "recalculate a selectedcontent element's disabledness". Adds those elements to [staticNodeList], for
- * [runSelectPostConnectionSteps] once every node of the insertion is in the tree.
+ * order. Adds those elements to [staticNodeList], for [runSelectPostConnectionSteps] once every node of the insertion
+ * is in the tree, whose root is [root]. That is null only if [inserted] has no such element.
  *
  * Spec: https://dom.spec.whatwg.org/#concept-node-insert
  */
-internal fun selectNodeInserted(inserted: TreeNode, staticNodeList: MutableList<TreeNode>) {
+internal fun selectNodeInserted(inserted: TreeNode, root: TreeNode?, staticNodeList: MutableList<TreeNode>) {
     markMayContainSelectParts(inserted)
-    if (!inserted.mayContainSelectPart()) return
+    if (root == null || !inserted.mayContainSelectPart()) return
     inserted.forEachInclusiveDescendantIn({ it.mayContainSelectPart() }) { node ->
         if (node.isHtmlElement("option")) {
-            node.updateNearestAncestorSelect(inserted)
+            node.optionInsertionSteps(inserted, root)
             staticNodeList += node
         } else if (node.isHtmlElement("selectedcontent")) {
-            node.recalculateSelectedcontentDisabledness()
+            node.selectedcontentInsertionSteps(root)
             staticNodeList += node
         }
     }
+}
+
+/**
+ * The option element's insertion steps, given [inserted], the node whose insertion runs them, and the [root] of the
+ * tree it is in now.
+ *
+ * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#the-option-element
+ */
+private fun TreeNode.optionInsertionSteps(inserted: TreeNode, root: TreeNode) {
+    // Step 1:
+    val selects = updateNearestAncestorSelect(inserted)
+
+    // Step 2:
+    if (root.type != NodeType.DOCUMENT) return
+
+    // Step 3:
+    for (select in selects) select.queueSelectedcontentUpdate(root)
+}
+
+/**
+ * The option element's post-connection steps.
+ *
+ * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#the-option-element
+ */
+private fun TreeNode.optionPostConnectionSteps() {
+    // Step 1:
+    val select = cachedNearestAncestorSelect
+
+    // Step 2. A select with a multiple attribute has no pending update here.
+    if (select == null || !select.selectState.hasPendingSelectedcontentUpdate) return
+
+    // Step 3:
+    select.updateDescendantSelectedcontents()
 }
 
 /**
@@ -411,45 +443,31 @@ internal fun selectNodeInserted(inserted: TreeNode, staticNodeList: MutableList<
 internal fun runSelectPostConnectionSteps(staticNodeList: List<TreeNode>) {
     for (node in staticNodeList) {
         if (node.root.type != NodeType.DOCUMENT) continue
-        if (node.isHtmlElement("option")) {
-            // "The option HTML element post-connection steps, given insertedOption, are to update descendant
-            // selectedcontent elements for an option given insertedOption."
-            node.updateDescendantSelectedcontentsForOption()
-        } else {
-            node.selectedcontentPostConnectionSteps()
-        }
+        if (node.isHtmlElement("option")) node.optionPostConnectionSteps() else node.selectedcontentPostConnectionSteps()
     }
 }
 
 /**
- * The option element removing steps, run for [removed] and each of its descendants: "Let selects be the result of
- * update an option's nearest ancestor select given removedNode. For each select of selects: queue a microtask to
- * update a select's descendant selectedcontent elements given select." The updates are queued on [oldRoot], the root
- * of the tree [removed] was in, to run when the outermost insertion or removal in it finishes.
+ * The removing steps of the option and selectedcontent elements among [removed] and its descendants, run in tree order.
+ * [oldRoot] is the root of the tree [removed] was in.
  *
- * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#the-option-element
+ * Spec: https://dom.spec.whatwg.org/#concept-node-remove
  */
 internal fun selectNodeRemoved(removed: TreeNode, oldRoot: TreeNode) {
-    removed.forEachInclusiveDescendantIn({ it.mayContainOption }) { node ->
+    removed.forEachInclusiveDescendantIn({ it.mayContainSelectPart() }) { node ->
         if (node.isHtmlElement("option")) {
-            for (select in node.updateNearestAncestorSelect()) {
-                val pending = oldRoot.pendingSelectedcontentUpdates
-                    ?: mutableListOf<TreeNode>().also { oldRoot.pendingSelectedcontentUpdates = it }
-                if (pending.none { it === select }) pending += select
-            }
+            for (select in node.updateNearestAncestorSelect()) select.queueSelectedcontentUpdate(oldRoot)
+        } else if (node.isHtmlElement("selectedcontent")) {
+            node.recalculateSelectedcontentDisabledness()
         }
     }
 }
 
-/**
- * Runs the selectedcontent updates queued on this tree root, as the microtasks the spec queues would run. An update
- * doesn't queue more: the options it removes were in a selectedcontent element, so they weren't in the list of options
- * of a select around it.
- */
-internal fun TreeNode.runPendingSelectedcontentUpdates() {
-    val pending = pendingSelectedcontentUpdates ?: return
-    pendingSelectedcontentUpdates = null
-    for (select in pending) select.updateDescendantSelectedcontents()
+/** Runs the selectedcontent updates queued on this tree root, as the microtasks the spec queues would run. */
+internal fun TreeNode.runQueuedSelectedcontentUpdates() {
+    val queue = queuedSelectedcontentUpdates ?: return
+    queuedSelectedcontentUpdates = null
+    for (select in queue) select.performPendingSelectedcontentUpdate()
 }
 
 /**
