@@ -38,6 +38,11 @@ import com.theakram.helium.treebuilder.switchTo
  */
 internal object Text : InsertionMode {
 
+    override fun processCharacterRun(input: String, start: Int, end: Int, treeBuilder: TreeBuilder): Boolean {
+        treeBuilder.insertCharacters(input, start, end)
+        return true
+    }
+
     override fun process(token: Token, treeBuilder: TreeBuilder): InsertionModeTransition {
         return when (token) {
             is Token.Character -> {

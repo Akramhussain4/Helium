@@ -29,4 +29,15 @@ import com.theakram.helium.tokenization.Token
 
 internal interface InsertionMode {
     fun process(token: Token, treeBuilder: TreeBuilder): InsertionModeTransition
+
+    /**
+     * Processes the characters of [input] from [start] to [end] at once, with the result that [process] gives for a
+     * character token for each. None of them is NULL or part of a surrogate pair.
+     *
+     * A mode only does this if none of them is a parse error, since an error has the position of its character, and none
+     * switches the insertion mode. Otherwise it does nothing.
+     *
+     * @return whether the characters were processed
+     */
+    fun processCharacterRun(input: String, start: Int, end: Int, treeBuilder: TreeBuilder): Boolean = false
 }

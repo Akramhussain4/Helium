@@ -86,6 +86,15 @@ internal object InBody : InsertionMode {
         "pre", "search", "section", "select", "summary", "ul"
     )
 
+    override fun processCharacterRun(input: String, start: Int, end: Int, treeBuilder: TreeBuilder): Boolean {
+        treeBuilder.reconstructActiveFormattingElements()
+        treeBuilder.insertCharacters(input, start, end)
+        if (treeBuilder.isFramesetOk() && (start until end).any { !input[it].code.isAsciiWhitespace() }) {
+            treeBuilder.setFramesetNotOk()
+        }
+        return true
+    }
+
     override fun process(token: Token, treeBuilder: TreeBuilder): InsertionModeTransition {
         return when (token) {
             is Token.Character -> {

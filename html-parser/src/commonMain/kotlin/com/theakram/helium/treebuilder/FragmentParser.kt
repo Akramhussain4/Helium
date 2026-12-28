@@ -92,7 +92,8 @@ internal object FragmentParser {
                 treeBuilder.process(token)
             },
             onParseError = onParseError,
-            hasForeignAdjustedCurrentNode = treeBuilder::hasForeignAdjustedCurrentNode
+            hasForeignAdjustedCurrentNode = treeBuilder::hasForeignAdjustedCurrentNode,
+            onCharacterRun = treeBuilder::processCharacterRun
         )
 
         // Step 4:

@@ -51,6 +51,9 @@ internal object InCell : InsertionMode {
 
     private val CELL_CLOSING_END_TAGS = setOf("table", "tbody", "tfoot", "thead", "tr")
 
+    override fun processCharacterRun(input: String, start: Int, end: Int, treeBuilder: TreeBuilder): Boolean =
+        InBody.processCharacterRun(input, start, end, treeBuilder)
+
     override fun process(token: Token, treeBuilder: TreeBuilder): InsertionModeTransition {
         return when (token) {
             is Token.EndTag if token.name in CELLS -> {
