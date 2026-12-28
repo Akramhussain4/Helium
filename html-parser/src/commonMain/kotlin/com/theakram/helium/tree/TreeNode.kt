@@ -589,10 +589,12 @@ public class TreeNode internal constructor(
      * Spec: https://dom.spec.whatwg.org/#clone-a-single-node
      */
     private fun cloneSingleNode(): TreeNode = when (type) {
-        NodeType.ELEMENT -> createElement(localName!!, namespace, prefix, attributes)
+        NodeType.ELEMENT -> createElementUnchecked(localName!!, namespace, prefix, attributes)
         NodeType.TEXT -> createText(data.orEmpty())
         NodeType.COMMENT -> createComment(data.orEmpty())
-        NodeType.PROCESSING_INSTRUCTION -> createProcessingInstruction(localName!!, data.orEmpty())
+        // Without the checks of the create functions: setting data doesn't check it
+        NodeType.PROCESSING_INSTRUCTION ->
+            TreeNode(type = NodeType.PROCESSING_INSTRUCTION, localName = localName, data = data.orEmpty())
         NodeType.CDATA_SECTION -> TreeNode(type = NodeType.CDATA_SECTION, data = data)
         NodeType.DOCUMENT_TYPE -> createDocumentType(localName!!, publicId, systemId)
         NodeType.DOCUMENT -> createDocument(quirksMode ?: QuirksMode.NO_QUIRKS)
@@ -741,12 +743,16 @@ public class TreeNode internal constructor(
 
     /**
      * Sets the value of the attribute in [namespace] with [localName], or adds the attribute with [prefix] if there
-     * is none. An existing attribute keeps its prefix. Unlike the qualified name overload, this doesn't validate the
-     * names, as the DOM's own algorithm doesn't.
+     * is none. An existing attribute keeps its prefix. Unlike the qualified name overload, this doesn't check that the
+     * name fits the namespace. The parser can create attributes with names that this rejects, such as `=a`.
+     *
+     * @throws IllegalArgumentException if [prefix] is not a valid namespace prefix or [localName] is not a valid
+     * attribute local name
      *
      * Spec: https://dom.spec.whatwg.org/#concept-element-attributes-set-value
      */
     public fun setAttributeNS(namespace: String?, prefix: String?, localName: String, value: String) {
+        requireValidAttributeName(prefix, localName)
         val index = attributeIndexByNamespace(namespace, localName)
         if (index != -1) {
             val old = attributes[index]
@@ -951,11 +957,36 @@ public class TreeNode internal constructor(
             )
         }
 
+        /**
+         * Creates an element with a copy of [attributes]. The names are used as they are, without lowercasing them.
+         *
+         * The parser can create attributes with names that this rejects, such as `=a`.
+         *
+         * @throws IllegalArgumentException if [localName] is not a valid element local name, or [prefix] or the name of
+         * an attribute is not valid (the DOM's "InvalidCharacterError")
+         *
+         * Spec: https://dom.spec.whatwg.org/#valid-element-local-name
+         */
         public fun createElement(
             localName: String,
             namespace: String? = Namespaces.HTML,
             prefix: String? = null,
             attributes: List<Attribute> = emptyList()
+        ): TreeNode {
+            require(isValidElementLocalName(localName)) {
+                "InvalidCharacterError: \"$localName\" is not a valid element local name"
+            }
+            requireValidPrefix(prefix)
+            for (attribute in attributes) requireValidAttributeName(attribute.prefix, attribute.localName)
+            return createElementUnchecked(localName, namespace, prefix, attributes)
+        }
+
+        /** [createElement] without checking the names, for the parser and for cloning what it created. */
+        internal fun createElementUnchecked(
+            localName: String,
+            namespace: String?,
+            prefix: String? = null,
+            attributes: List<Attribute>
         ): TreeNode {
             val element = TreeNode(
                 type = NodeType.ELEMENT,
@@ -986,16 +1017,36 @@ public class TreeNode internal constructor(
             return TreeNode(type = NodeType.COMMENT, data = data)
         }
 
-        /** Creates a processing instruction; [target] is stored as its [localName], as [name] reports it. */
+        /**
+         * Creates a processing instruction; [target] is stored as its [localName], as [name] reports it.
+         *
+         * @throws IllegalArgumentException if [target] is not an XML name or [data] contains `?>` (the DOM's
+         * "InvalidCharacterError")
+         *
+         * Spec: https://dom.spec.whatwg.org/#dom-document-createprocessinginstruction
+         */
         public fun createProcessingInstruction(target: String, data: String): TreeNode {
+            require(ProcessingInstructionAttributes.endOfName(target, 0) == target.length) {
+                "InvalidCharacterError: \"$target\" is not a valid processing instruction target"
+            }
+            require("?>" !in data) { "InvalidCharacterError: the data of a processing instruction can't contain \"?>\"" }
             return TreeNode(type = NodeType.PROCESSING_INSTRUCTION, localName = target, data = data)
         }
 
+        /**
+         * Creates a doctype.
+         *
+         * @throws IllegalArgumentException if [name] contains ASCII whitespace, a NULL or `>` (the DOM's
+         * "InvalidCharacterError")
+         *
+         * Spec: https://dom.spec.whatwg.org/#dom-domimplementation-createdocumenttype
+         */
         public fun createDocumentType(
             name: String,
             publicId: String? = null,
             systemId: String? = null
         ): TreeNode {
+            require(isValidDoctypeName(name)) { "InvalidCharacterError: \"$name\" is not a valid doctype name" }
             return TreeNode(
                 type = NodeType.DOCUMENT_TYPE,
                 localName = name,

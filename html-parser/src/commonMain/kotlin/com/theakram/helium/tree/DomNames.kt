@@ -24,6 +24,8 @@
  */
 package com.theakram.helium.tree
 
+import com.theakram.helium.util.isAsciiAlpha
+import com.theakram.helium.util.isAsciiAlphaNumeric
 import com.theakram.helium.util.isAsciiWhitespace
 
 /**
@@ -38,6 +40,48 @@ internal fun isValidAttributeLocalName(name: String): Boolean =
  */
 internal fun isValidNamespacePrefix(prefix: String): Boolean =
     prefix.isNotEmpty() && prefix.none { it.code.isAsciiWhitespace() || it == '\u0000' || it == '/' || it == '>' }
+
+/**
+ * Spec: https://dom.spec.whatwg.org/#valid-element-local-name
+ */
+internal fun isValidElementLocalName(name: String): Boolean {
+    // Step 1:
+    if (name.isEmpty()) return false
+    // Step 2: The names the HTML parser can create, which all start with a letter
+    val first = name[0]
+    if (first.code.isAsciiAlpha()) {
+        return name.none { it.code.isAsciiWhitespace() || it == '\u0000' || it == '/' || it == '>' }
+    }
+    // Steps 3-5: Both halves of a surrogate pair are above U+0080, as the code point they stand for is
+    fun isAllowedAnywhere(char: Char) = char == ':' || char == '_' || char >= '\u0080'
+    return isAllowedAnywhere(first) &&
+        name.all { isAllowedAnywhere(it) || it.code.isAsciiAlphaNumeric() || it == '-' || it == '.' }
+}
+
+/**
+ * Spec: https://dom.spec.whatwg.org/#valid-doctype-name
+ */
+internal fun isValidDoctypeName(name: String): Boolean =
+    name.none { it.code.isAsciiWhitespace() || it == '\u0000' || it == '>' }
+
+/** Throws an [IllegalArgumentException] if [prefix] or [localName] is not valid for an attribute. */
+internal fun requireValidAttributeName(prefix: String?, localName: String) {
+    requireValidPrefix(prefix)
+    requireValidAttributeLocalName(localName)
+}
+
+private fun requireValidAttributeLocalName(localName: String) {
+    require(isValidAttributeLocalName(localName)) {
+        "InvalidCharacterError: \"$localName\" is not a valid attribute local name"
+    }
+}
+
+/** Throws an [IllegalArgumentException] if [prefix] is not null and not a valid namespace prefix. */
+internal fun requireValidPrefix(prefix: String?) {
+    require(prefix == null || isValidNamespacePrefix(prefix)) {
+        "InvalidCharacterError: \"$prefix\" is not a valid namespace prefix"
+    }
+}
 
 internal data class ExtractedName(val namespace: String?, val prefix: String?, val localName: String)
 
@@ -55,14 +99,10 @@ internal fun validateAndExtract(namespace: String?, qualifiedName: String): Extr
     val colon = qualifiedName.indexOf(':')
     val prefix = if (colon == -1) null else qualifiedName.substring(0, colon)
     val localName = if (colon == -1) qualifiedName else qualifiedName.substring(colon + 1)
-    require(prefix == null || isValidNamespacePrefix(prefix)) {
-        "InvalidCharacterError: \"$prefix\" is not a valid namespace prefix"
-    }
+    requireValidPrefix(prefix)
 
     // Step 6: The context is "attribute"
-    require(isValidAttributeLocalName(localName)) {
-        "InvalidCharacterError: \"$localName\" is not a valid attribute local name"
-    }
+    requireValidAttributeLocalName(localName)
 
     // Step 8:
     require(prefix == null || validatedNamespace != null) { "NamespaceError: a prefix needs a namespace" }
