@@ -521,17 +521,23 @@ public class TreeNode internal constructor(
     /**
      * Clones this node, and if [subtree] is true its descendants and a template's contents, as the DOM's clone does,
      * appending the copy to [parent] if it isn't null. Only the state Helium models is copied. Each copy counts towards
-     * [limit].
+     * [limit]. Descendants for which [excludeDescendant] returns true are left out with what is in them, but not those in
+     * a template's contents, which the template element's cloning steps clone without it.
      *
      * Spec: https://dom.spec.whatwg.org/#concept-node-clone
      */
-    internal fun cloneNode(subtree: Boolean, parent: TreeNode? = null, limit: NodeLimit? = null): TreeNode {
-        // Each node to clone, with the copy its copy is appended to, so that deep trees don't recurse
-        val pending = ArrayDeque<Pair<TreeNode, TreeNode?>>()
-        pending.addLast(this to parent)
+    internal fun cloneNode(
+        subtree: Boolean,
+        parent: TreeNode? = null,
+        limit: NodeLimit? = null,
+        excludeDescendant: ((TreeNode) -> Boolean)? = null
+    ): TreeNode {
+        // The nodes to clone, so that deep trees don't recurse
+        val pending = ArrayDeque<PendingClone>()
+        pending.addLast(PendingClone(this, parent, excludeDescendant))
         var result: TreeNode? = null
         while (pending.isNotEmpty()) {
-            val (node, copyParent) = pending.removeLast()
+            val (node, copyParent, exclude) = pending.removeLast()
             // Step 1:
             limit?.countCopy(node)
             val copy = node.cloneSingleNode()
@@ -543,7 +549,10 @@ public class TreeNode internal constructor(
 
             // Step 4:
             if (subtree) {
-                for (index in node.children.indices.reversed()) pending.addLast(node.children[index] to copy)
+                for (index in node.children.indices.reversed()) {
+                    val child = node.children[index]
+                    if (exclude == null || !exclude(child)) pending.addLast(PendingClone(child, copy, exclude))
+                }
             }
 
             // Step 2: the template element's cloning steps, "For each child of node's template contents's children, in
@@ -555,12 +564,19 @@ public class TreeNode internal constructor(
             val copyContents = copy.templateContent
             if (subtree && contents != null && copyContents != null) {
                 for (index in contents.children.indices.reversed()) {
-                    pending.addLast(contents.children[index] to copyContents)
+                    pending.addLast(PendingClone(contents.children[index], copyContents, null))
                 }
             }
         }
         return result!!
     }
+
+    /** A node to clone, the copy its copy is appended to, and which of its descendants to leave out. */
+    private data class PendingClone(
+        val node: TreeNode,
+        val copyParent: TreeNode?,
+        val excludeDescendant: ((TreeNode) -> Boolean)?
+    )
 
     /**
      * Spec: https://dom.spec.whatwg.org/#clone-a-single-node

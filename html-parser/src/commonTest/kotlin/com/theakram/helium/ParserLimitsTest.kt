@@ -312,6 +312,15 @@ internal class ParserLimitsTest {
     }
 
     @Test
+    fun `the node limit does not count what a selectedcontent element leaves out`() {
+        val select = "<select><button><selectedcontent></selectedcontent></button><option>"
+        // Only x is copied
+        assertMaxNodes(11, "${select}x<object><i>")
+        // Only the b element and x are copied
+        assertMaxNodes(13, "$select<b>x<object><i>")
+    }
+
+    @Test
     fun `the node limit counts copies of the selected option`() {
         val select = "<select><button><selectedcontent></selectedcontent></button>"
         assertMaxNodes(11, "$select<option><i a=1>")

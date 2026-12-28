@@ -270,6 +270,49 @@ internal class SelectedContentTest {
         assertTrue(copy.children.isEmpty())
     }
 
+    // Based on web-platform-tests' selectedcontent-omits-scripts-frames-and-plugins.html
+    @Test
+    fun `scripts and frames and plugins are not copied`() {
+        val body = body(
+            "<select><button><selectedcontent></selectedcontent></button><option selected><span>one</span>" +
+                "<iframe></iframe><embed><object><i>x</i></object><script>s</script><svg><script></script><g></g></svg>" +
+                "<div><object><b>y</b></object>z</div></option></select>"
+        )
+        assertEquals("<span>one</span><svg><g></g></svg><div>z</div>", body.first("selectedcontent").contents())
+    }
+
+    @Test
+    fun `a frame is not copied when its option is selected`() {
+        val body = body("<select><button><selectedcontent></button><option>a<option><span>b</span></select>")
+        val option = body.first("select").children.last()
+        option.appendChild(TreeNode.createElement("frame"))
+        option.setAttribute("selected", "")
+
+        assertEquals("<span>b</span>", body.first("selectedcontent").contents())
+    }
+
+    @Test
+    fun `elements in other namespaces with the names of those left out are copied`() {
+        val body = body(
+            "<select><button><selectedcontent></button><option><svg><iframe></iframe><object></object></svg>" +
+                "<math><script></script></math></select>"
+        )
+        assertEquals("<svg><iframe></iframe><object></object></svg><math><script></script></math>",
+            body.first("selectedcontent").contents())
+    }
+
+    @Test
+    fun `nothing is left out of template contents`() {
+        // The template element's cloning steps clone its contents without leaving anything out
+        val body = body(
+            "<select><button><selectedcontent></button><option><div><template><script>s</script><p><object></object>" +
+                "</p><template><embed></template></template></div></select>"
+        )
+        val copied = body.first("selectedcontent").first("template").templateContent!!
+        assertEquals("<script>s</script><p><object></object></p><template></template>", copied.contents())
+        assertEquals("<embed></embed>", copied.first("template").templateContent!!.contents())
+    }
+
     /** The select element that a selectedcontent element reflects, found from its ancestors as the spec does. */
     private fun TreeNode.reflectedSelect(): TreeNode? {
         var select: TreeNode? = null
