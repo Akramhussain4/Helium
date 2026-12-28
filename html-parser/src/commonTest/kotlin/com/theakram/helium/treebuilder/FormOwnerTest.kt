@@ -25,6 +25,7 @@
 package com.theakram.helium.treebuilder
 
 import com.theakram.helium.HTMLParser
+import com.theakram.helium.tree.Attribute
 import com.theakram.helium.tree.TreeNode
 import kotlin.test.Test
 import kotlin.test.assertNull
@@ -335,6 +336,25 @@ internal class FormOwnerTest {
         form.removeAttributeNS(null, "id")
         assertNull(a.formOwner)
         assertSame(form, b.formOwner)
+    }
+
+    @Test
+    fun `an element created with several id attributes is found by the first one left`() {
+        val body = body("<input form=a><input form=b>")
+        val (a, b) = body.children
+        val ids = listOf(Attribute(localName = "id", value = "a"), Attribute(localName = "id", value = "b"))
+        val form = TreeNode.createElement("form", attributes = ids)
+
+        body.appendChild(form)
+        assertSame(form, a.formOwner)
+        assertNull(b.formOwner)
+
+        form.removeAttribute("id")
+        assertNull(a.formOwner)
+        assertSame(form, b.formOwner)
+
+        body.removeChild(form)
+        assertNull(b.formOwner)
     }
 
     @Test
