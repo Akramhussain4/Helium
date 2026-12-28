@@ -61,9 +61,33 @@ To update the suites:
 - **Tree construction:** run `scripts/update-tree-construction-tests.sh` with a web-platform-tests commit.
 - **Tokenizer:** update the html5lib-tests submodule, then run `python3 scripts/generate-tokenizer-test3.py`.
 
-After updating the tree construction tests, or the parser versions in `scripts/compare-parsers/run.sh`, run that script
-and update the README's comparison: its text, table and alt text, and the labels, bar widths (440 × the share passed) and
-`aria-label` in both `docs/parsing-tests-*.svg` files.
+## What Helium leaves out
+
+- **Encoding detection.** It parses a `String`. Decode bytes first, and remove a leading `\uFEFF`.
+- **Incremental parsing.** It parses the whole input at once.
+- **Declarative shadow roots.** `<template shadowrootmode>` is an ordinary template.
+- **iframe `srcdoc` documents.** Without a doctype, they get quirks mode.
+
+## Parser comparison
+
+The chart in the README shows how many
+[browser parsing tests](https://github.com/web-platform-tests/wpt/tree/master/html/syntax/parsing/resources) each parser
+passes. Run `scripts/compare-parsers/run.sh` to measure it yourself.
+
+| Parser                | All 1,931 tests | Without processing instructions (1,800) |
+|-----------------------|-----------------|------------------------------------------|
+| Helium 0.1.0          | 1,931 (100%)    | 1,800 (100%)                             |
+| jsoup 1.24.1          | 1,904 (98.6%)   | 1,773 (98.5%)                            |
+| Validator.nu 26.12.22 | 1,836 (95.1%)   | 1,792 (99.6%)                            |
+| Ksoup 0.2.6           | 1,524 (78.9%)   | 1,480 (82.2%)                            |
+
+- Helium is developed against these tests.
+- Processing instructions are new in HTML since June 2026. Validator.nu and Ksoup don't support them yet.
+- Validator.nu is the parser inside the Nu Html Checker.
+- Only trees count, not parse errors. Tests that need JavaScript, or scripting on or off, are left out.
+
+After a test or parser update, run the script again. Then update this table, the alt text in the README, and both
+`docs/parsing-tests-*.svg` files. Each bar is 440 × the share passed.
 
 ## License
 
