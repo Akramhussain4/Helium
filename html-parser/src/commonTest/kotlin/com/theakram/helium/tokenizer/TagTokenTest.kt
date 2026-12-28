@@ -56,6 +56,33 @@ internal class TagTokenTest {
     }
 
     @Test
+    fun `a tag does not get attributes of the tag before it`() {
+        val (tokens, errors) = tokenize("<a x=1 x=2></a><b><c x>")
+
+        assertEquals(
+            listOf(
+                Token.StartTag("a", attributes = mapOf("x" to "1")),
+                Token.EndTag("a"),
+                Token.StartTag("b"),
+                Token.StartTag("c", attributes = mapOf("x" to ""))
+            ),
+            tokens
+        )
+        assertEquals(listOf("duplicate-attribute"), errors)
+    }
+
+    @Test
+    fun `the errors of an end tag are reported before the tag is emitted`() {
+        val events = mutableListOf<String>()
+        Tokenizer(
+            onTokenEmitted = { events += if (it is Token.EndTag) "end tag" else "other token" },
+            onParseError = { code, _ -> events += code }
+        ).tokenize("</a x/>")
+
+        assertEquals(listOf("end-tag-with-attributes", "end-tag-with-trailing-solidus", "end tag", "other token"), events)
+    }
+
+    @Test
     fun `an appropriate end tag in RCDATA can have attributes`() {
         val (tokens, errors) = tokenize("<title>x</title a=b>")
 

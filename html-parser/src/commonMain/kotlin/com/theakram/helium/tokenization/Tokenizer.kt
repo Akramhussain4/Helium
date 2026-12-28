@@ -164,13 +164,14 @@ internal class Tokenizer(
      */
     fun switchToDataStateAndEmitCurrentTag(): StateTransition {
         currentState = Data
-        if (currentTag.isStartTag) {
-            lastStartTagName = currentTag.name.toString()
+        val token = currentTag.build()
+        if (token is Token.StartTag) {
+            lastStartTagName = token.name
         } else {
             if (currentTag.hasAttributes) logParseError("end-tag-with-attributes")
             if (currentTag.selfClosing) logParseError("end-tag-with-trailing-solidus")
         }
-        onTokenEmitted(currentTag.build())
+        onTokenEmitted(token)
         // The current input character is consumed, in whatever state the tokenizer is now in
         return ContinueInCurrentState
     }
