@@ -38,9 +38,6 @@ internal class FormOwnerTest {
     private fun body(html: String): TreeNode =
         HTMLParser().parse("<!DOCTYPE html>$html").findChildElement("html")!!.findChildElement("body")!!
 
-    private fun TreeNode.descendants(): Sequence<TreeNode> =
-        children.asSequence().flatMap { sequenceOf(it) + it.descendants() }
-
     private fun TreeNode.first(localName: String): TreeNode = descendants().first { it.localName == localName }
 
     @Test

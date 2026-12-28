@@ -35,9 +35,6 @@ import kotlin.test.assertTrue
 
 internal class ParserLimitsTest {
 
-    private fun TreeNode.descendants(): Sequence<TreeNode> =
-        children.asSequence().flatMap { sequenceOf(it) + it.descendants() }
-
     private fun TreeNode.all(localName: String): List<TreeNode> =
         descendants().filter { it.localName == localName }.toList()
 
