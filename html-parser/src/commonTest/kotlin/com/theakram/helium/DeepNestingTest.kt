@@ -37,14 +37,11 @@ import kotlin.test.assertFailsWith
  */
 internal class DeepNestingTest {
 
-    private fun depthOf(node: TreeNode): Int {
-        var depth = 0
-        var current = node
-        while (true) {
-            current = (current.templateContent ?: current).children.firstOrNull() ?: return depth
-            depth++
-        }
-    }
+    private fun firstChildOf(node: TreeNode): TreeNode? = (node.templateContent ?: node).children.firstOrNull()
+
+    private fun depthOf(node: TreeNode): Int = generateSequence(firstChildOf(node), ::firstChildOf).count()
+
+    private fun deepestFirstChild(node: TreeNode): TreeNode = generateSequence(node, ::firstChildOf).last()
 
     private fun body(html: String): TreeNode =
         HTMLParser().parse(html).findChildElement("html")!!.findChildElement("body")!!
@@ -69,6 +66,37 @@ internal class DeepNestingTest {
         parser.parse("<!doctype html><body>" + "<span>".repeat(DEPTH) + "</x>".repeat(DEPTH))
         // One for each end tag, and one for the elements still open at the end of the file
         assertEquals(DEPTH + 1, parser.errors.size)
+    }
+
+    @Test
+    fun `a template with a for attribute searches a deep tree without a marker in linear time`() {
+        val body = body("<body>" + "<div>".repeat(PATCHING_DEPTH) + "</div>".repeat(PATCHING_DEPTH) + "<template for=x>y</template>")
+        assertEquals(PATCHING_DEPTH, depthOf(body))
+        assertEquals(listOf("div", "template"), body.children.map { it.localName })
+    }
+
+    @Test
+    fun `a template with a for attribute patches a marker deep in the tree in linear time`() {
+        val body = body(
+            "<body>" + "<div>".repeat(PATCHING_DEPTH) + "<?start name=\"x\"?>old<b></b><?end?>" + "</div>".repeat(PATCHING_DEPTH) +
+                "<template for=x>new</template>"
+        )
+        assertEquals(listOf("div"), body.children.map { it.localName })
+        // The text is one level below the deepest div
+        assertEquals(PATCHING_DEPTH + 1, depthOf(body))
+        assertEquals("new", deepestFirstChild(body).data)
+    }
+
+    @Test
+    fun `a template with a for attribute patches a marker deep in template contents in linear time`() {
+        val body = body(
+            "<body><template>" + "<div>".repeat(PATCHING_DEPTH) + "<?marker name=\"x\"?>" + "</div>".repeat(PATCHING_DEPTH) +
+                "<template for=x>new</template></template>"
+        )
+        assertEquals(listOf("div"), body.children.single().templateContent!!.children.map { it.localName })
+        // The template, the divs and the text
+        assertEquals(PATCHING_DEPTH + 2, depthOf(body))
+        assertEquals("new", deepestFirstChild(body).data)
     }
 
     @Test
@@ -98,5 +126,8 @@ internal class DeepNestingTest {
 
     private companion object {
         const val DEPTH = 50_000
+
+        // Deep enough that a recursive search for markers overflows the stack, or takes minutes if the stack is large
+        const val PATCHING_DEPTH = 200_000
     }
 }

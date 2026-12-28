@@ -61,11 +61,9 @@ internal object ContentPatching {
 
         // Steps 10-12:
         val removedNodes = mutableListOf<TreeNode>()
-        var currentNode = start.nextSibling
-        while (currentNode != null) {
+        for (currentNode in followingSiblings(start)) {
             if (currentNode === end) break
             removedNodes.add(currentNode)
-            currentNode = currentNode.nextSibling
         }
 
         // Step 13:
@@ -93,8 +91,7 @@ internal object ContentPatching {
             if (descendant.name == "start") {
                 val start = descendant
                 var nestingLevel = 0
-                var sibling = start.nextSibling
-                while (sibling != null) {
+                for (sibling in followingSiblings(start)) {
                     if (sibling.type == NodeType.PROCESSING_INSTRUCTION) {
                         if (sibling.name == "start") nestingLevel++
                         if (sibling.name == "end") {
@@ -102,7 +99,6 @@ internal object ContentPatching {
                             nestingLevel--
                         }
                     }
-                    sibling = sibling.nextSibling
                 }
                 return start to null
             }
@@ -111,11 +107,26 @@ internal object ContentPatching {
         return null to null
     }
 
-    // The descendants of node, in tree order
+    // The siblings after node, which must have a parent. Unlike nextSibling, this looks node up only once.
+    private fun followingSiblings(node: TreeNode): List<TreeNode> {
+        val siblings = node.parent!!.children
+        return siblings.subList(siblings.indexOf(node) + 1, siblings.size)
+    }
+
+    // The descendants of node, in tree order, without recursing. It goes through children one at a time, instead of
+    // putting them all on a stack first, so that finding a marker early skips the rest of a long list.
     private fun descendants(node: TreeNode): Sequence<TreeNode> = sequence {
-        for (child in node.children) {
-            yield(child)
-            yieldAll(descendants(child))
+        val iterators = ArrayDeque<Iterator<TreeNode>>()
+        iterators.addLast(node.children.iterator())
+        while (iterators.isNotEmpty()) {
+            val children = iterators.last()
+            if (children.hasNext()) {
+                val child = children.next()
+                yield(child)
+                if (child.hasChildren()) iterators.addLast(child.children.iterator())
+            } else {
+                iterators.removeLast()
+            }
         }
     }
 }
