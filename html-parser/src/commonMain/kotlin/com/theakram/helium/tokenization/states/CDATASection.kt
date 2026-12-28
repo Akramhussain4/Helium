@@ -29,12 +29,15 @@ import com.theakram.helium.util.appendUnicode
 import com.theakram.helium.tokenization.Token
 import com.theakram.helium.tokenization.Tokenizer
 import com.theakram.helium.tokenization.util.IS
+import com.theakram.helium.tokenization.util.OrdinaryCharacters
 import com.theakram.helium.util.Chars
 
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#cdata-section-state
  */
 internal data object CDATASection : TokenizationState {
+
+    private val ordinaryCharacters = OrdinaryCharacters(otherEntries = "]")
 
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
@@ -48,6 +51,7 @@ internal data object CDATASection : TokenizationState {
 
             else -> {
                 tokenizer.emitToken(Token.Character(codePoint))
+                tokenizer.emitRun(ordinaryCharacters)
                 continueInCurrentState()
             }
         }

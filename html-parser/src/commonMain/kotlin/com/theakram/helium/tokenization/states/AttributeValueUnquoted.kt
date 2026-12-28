@@ -30,12 +30,16 @@ import com.theakram.helium.util.Chars
 import com.theakram.helium.tokenization.Token
 import com.theakram.helium.tokenization.Tokenizer
 import com.theakram.helium.tokenization.util.IS
+import com.theakram.helium.tokenization.util.OrdinaryCharacters
 import com.theakram.helium.util.isWhiteSpace
 
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#attribute-value-(unquoted)-state
  */
 internal data object AttributeValueUnquoted : TokenizationState {
+
+    private val ordinaryCharacters = OrdinaryCharacters(otherEntries = OrdinaryCharacters.WHITESPACE + "&>\"'<=`")
+
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.isWhiteSpace() -> switchTo(BeforeAttributeName)
@@ -70,6 +74,7 @@ internal data object AttributeValueUnquoted : TokenizationState {
 
             else -> {
                 tokenizer.currentAttributeValue.appendUnicode(codePoint)
+                tokenizer.appendRun(ordinaryCharacters, tokenizer.currentAttributeValue)
                 switchTo(this)
             }
         }
