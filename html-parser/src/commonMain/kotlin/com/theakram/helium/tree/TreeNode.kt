@@ -68,6 +68,12 @@ public class TreeNode internal constructor(
     public var parent: TreeNode? = null
         private set
 
+    /**
+     * Where this node was among its parent's children when it was inserted, or when [indexOfChild] last corrected
+     * this. Insertions and removals before it don't update it, so it is only a hint of where to look first.
+     */
+    private var indexHint: Int = 0
+
     /** Whether a document is in quirks mode, which its doctype decides. Null for other nodes. */
     public var quirksMode: QuirksMode? = quirksMode
         internal set
@@ -296,18 +302,45 @@ public class TreeNode internal constructor(
         }
 
     public val previousSibling: TreeNode?
-        get() = parent?.children?.let { siblings ->
-            val index = siblings.indexOf(this)
-            if (index > 0) siblings[index - 1] else null
-        }
-
+        get() = parent?.let { it.children.getOrNull(it.indexOfChild(this) - 1) }
 
     public val nextSibling: TreeNode?
-        get() = parent?.children?.let { siblings ->
-            val index = siblings.indexOf(this)
-            if (index < siblings.size - 1) siblings[index + 1] else null
-        }
+        get() = parent?.let { it.children.getOrNull(it.indexOfChild(this) + 1) }
 
+    /**
+     * The index of [child], which must be a child of this node, among [children].
+     *
+     * It looks where [indexHint] says and at the first child, and then ever further from both, so it never looks at
+     * more than about three times as many children as searching from the first one would. It then corrects the hints
+     * of the children around [child], as many on each side as the steps the search took, so that looking those up is
+     * immediate. That makes walking all siblings take linear time, however many were inserted or removed before.
+     *
+     * Reading siblings can write hints, but a hint is only used if [child] is at that index, so threads that read the
+     * same tree at once can't give each other a wrong answer.
+     */
+    private fun indexOfChild(child: TreeNode): Int {
+        val siblings = mutableChildren
+        val hint = child.indexHint
+        if (siblings.getOrNull(hint) === child) return hint
+        // Removing the first child again and again looks up one whose hint is wrong each time
+        if (siblings.firstOrNull() === child) {
+            child.indexHint = 0
+            return 0
+        }
+        for (distance in 1 until siblings.size) {
+            val index = when {
+                siblings.getOrNull(hint - distance) === child -> hint - distance
+                siblings.getOrNull(hint + distance) === child -> hint + distance
+                siblings[distance] === child -> distance
+                else -> continue
+            }
+            for (i in maxOf(index - distance, 0)..minOf(index + distance, siblings.lastIndex)) {
+                siblings[i].indexHint = i
+            }
+            return index
+        }
+        error("The node is not among its parent's children")
+    }
 
     /** Inserts [child] last, as [insertBefore] does: a document fragment's children are moved here. */
     public fun appendChild(child: TreeNode) {
@@ -351,12 +384,13 @@ public class TreeNode internal constructor(
 
     /** Inserts [nodes], which have no parent, before [reference], or last if it is null. */
     private fun insertNodes(nodes: List<TreeNode>, reference: TreeNode?) {
-        var index = if (reference == null) children.size else children.indexOf(reference)
+        var index = if (reference == null) children.size else indexOfChild(reference)
         // The nodes with post-connection steps, which run last since they can change the tree
         val staticNodeList = mutableListOf<TreeNode>()
         for (node in nodes) {
-            mutableChildren.add(index++, node)
+            mutableChildren.add(index, node)
             node.parent = this
+            node.indexHint = index++
             formOwnerNodeInserted(node)
             selectNodeInserted(node, staticNodeList)
         }
@@ -393,7 +427,7 @@ public class TreeNode internal constructor(
     /** The conditions of the pre-insertion validity for inserting [node] into this Document. */
     private fun canBeDocumentChild(node: TreeNode, child: TreeNode?): Boolean {
         fun hasElement() = children.any { it.type == NodeType.ELEMENT }
-        val childIndex = if (child == null) children.size else children.indexOf(child)
+        val childIndex = if (child == null) children.size else indexOfChild(child)
         return when (node.type) {
             NodeType.TEXT, NodeType.CDATA_SECTION -> false
 
@@ -422,7 +456,7 @@ public class TreeNode internal constructor(
         require(child.parent === this) { "Node is not a child of this node" }
         oldRoot.mutationDepth++
         try {
-            mutableChildren.remove(child)
+            mutableChildren.removeAt(indexOfChild(child))
             child.parent = null
             child.rootNodeDocument = document
             formOwnerNodeRemoved(child, oldRoot)
