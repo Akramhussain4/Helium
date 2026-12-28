@@ -36,42 +36,58 @@ import com.theakram.helium.tree.TreeNode
 internal object ContentPatching {
 
     /**
+     * [fragmentContext] is the parser's fragment context element, or null if it isn't parsing a fragment.
+     *
      * Spec: https://html.spec.whatwg.org/multipage/scripting.html#prepare-content-patching
      */
-    fun prepareContentPatching(scope: TreeNode, template: TreeNode): Boolean {
-        // Steps 1-2:
+    fun prepareContentPatching(scope: TreeNode, template: TreeNode, fragmentContext: TreeNode?): Boolean {
+        // Steps 1 and 3 (step 2 is about custom elements, which Helium doesn't have):
         val markerName = checkNotNull(template.getAttribute("for")) { "The template must have a for attribute" }
 
-        // Step 3:
+        // Step 4:
         if (markerName.isEmpty()) return false
 
-        // Step 4:
+        // Step 5:
         val (start, end) = findMarkers(scope, markerName)
 
-        // Step 5:
+        // Step 6:
         if (start == null) return false
 
-        // Steps 6-8:
+        // Step 7:
+        var patchTarget = start.parent
+
+        // Step 8:
+        if (patchTarget?.type == NodeType.DOCUMENT_FRAGMENT && patchTarget.host == null) patchTarget = fragmentContext
+
+        // Step 9:
+        if (patchTarget != null &&
+            (IntegrationPoints.isMathMLAnnotationXml(patchTarget) ||
+                IntegrationPoints.isMathMLTextIntegrationPoint(patchTarget))
+        ) {
+            return false
+        }
+
+        // Steps 10-14, without the template content namespace: the contents are always parsed as HTML
         template.insertionTarget = start.parent
         template.insertionStartMarker = start
         template.insertionEndMarker = end
 
-        // Step 9:
+        // Step 15:
         if (start === end) return true
 
-        // Steps 10-12:
+        // Steps 16-18:
         val removedNodes = mutableListOf<TreeNode>()
         for (currentNode in followingSiblings(start)) {
             if (currentNode === end) break
             removedNodes.add(currentNode)
         }
 
-        // Step 13:
+        // Step 23 (steps 19-22, 24 and 25 keep scripts from changing the document):
         for (node in removedNodes) {
             node.parent?.removeChild(node)
         }
 
-        // Step 14:
+        // Step 26:
         return true
     }
 
