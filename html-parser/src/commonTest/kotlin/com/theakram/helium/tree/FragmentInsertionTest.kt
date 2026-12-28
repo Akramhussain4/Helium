@@ -104,7 +104,7 @@ internal class FragmentInsertionTest {
     }
 
     @Test
-    fun `a selectedcontent update waits until every child of a fragment is inserted`() {
+    fun `inserting a fragment with a selected option into a selectedcontent element keeps its children`() {
         val document = HTMLParser().parse("<select><button><selectedcontent></selectedcontent></button></select>")
         val button = document.findChildElement("html")!!.findChildElement("body")!!
             .findChildElement("select")!!.findChildElement("button")!!
@@ -118,9 +118,8 @@ internal class FragmentInsertionTest {
 
         selectedcontent.insertBefore(fragment, rule)
 
-        // Copying the option replaces the selectedcontent element's children, so it removes the option itself from the
-        // select element, which leaves nothing selected to copy
-        assertEquals("", selectedcontent.innerHtml())
+        // The option isn't in the select element's list of options, so it isn't copied in place of what is there
+        assertEquals("<option selected=\"\">x</option><b></b><hr>", selectedcontent.innerHtml())
         assertEquals(emptyList(), fragment.children)
     }
 

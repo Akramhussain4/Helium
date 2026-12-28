@@ -262,6 +262,43 @@ internal class OptionSelectednessTest {
         assertEquals("a b c*", body.first("select").options())
     }
 
+    /** The nearest ancestor select, from the names of the ancestors up to the first one that ends the search. */
+    private fun TreeNode.expectedNearestSelect(): TreeNode? {
+        val ancestors = generateSequence(parent) { it.parent }.toList()
+        val end = ancestors.indexOfFirst {
+            it.localName in listOf("select", "datalist", "hr", "option", "selectedcontent")
+        }
+        if (end == -1 || ancestors.take(end).count { it.localName == "optgroup" } > 1) return null
+        return ancestors[end].takeIf { it.localName == "select" }
+    }
+
+    @Test
+    fun `each option belongs to its nearest select through random moves`() {
+        val random = Random(11)
+        val names = listOf("select", "optgroup", "selectedcontent", "datalist", "hr", "span", "option", "option")
+        repeat(300) { round ->
+            val top = TreeNode.createElement("div")
+            val nodes = List(16) { TreeNode.createElement(names[it % names.size]) }
+            repeat(40) { step ->
+                val node = nodes.random(random)
+                val parent = (nodes + top).random(random)
+                if (!node.isHostIncludingInclusiveAncestorOf(parent)) {
+                    parent.insertBefore(node, parent.children.filter { it !== node }.randomOrNull(random))
+                }
+
+                val where = "round $round step $step"
+                val options = nodes.filter { it.localName == "option" }
+                for (option in options) {
+                    assertSame(option.expectedNearestSelect(), option.cachedNearestAncestorSelect, where)
+                }
+                for (select in nodes.filter { it.localName == "select" }) {
+                    val listed = buildList { select.forEachInListOfOptions { add(it) } }
+                    assertEquals(options.filter { it.expectedNearestSelect() === select }.toSet(), listed.toSet(), where)
+                }
+            }
+        }
+    }
+
     @Test
     fun `appending options gives the same selectedness as running the whole algorithm`() {
         val random = Random(42)

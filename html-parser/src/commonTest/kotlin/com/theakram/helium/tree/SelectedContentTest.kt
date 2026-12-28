@@ -30,6 +30,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotSame
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -54,6 +55,8 @@ internal class SelectedContentTest {
             else -> ""
         }
     }
+
+    private fun TreeNode.listOfOptions(): List<TreeNode> = buildList { forEachInListOfOptions { add(it) } }
 
     private fun option(text: String, selected: Boolean = false): TreeNode =
         TreeNode.createElement("option").apply {
@@ -195,19 +198,63 @@ internal class SelectedContentTest {
         assertEquals("a", contents.first("selectedcontent").contents())
     }
 
+    // From web-platform-tests' selectedcontent-cloned-option-is-not-an-option.tentative.html
     @Test
-    fun `a selected option inside the selected option doesn't make updates go on forever`() {
-        // B's copy in the selectedcontent element is in the select's list of options, after A, so it becomes the
-        // selected option, and replacing it with its contents brings back A, whose contents bring back the copy: in the
-        // spec, a microtask that queues itself again for ever. Each select is updated once per round of updates
-        // instead, so parsing ends, with A selected.
+    fun `an option copied into a selectedcontent element is not in the select's list of options`() {
         val body = body(
-            "<select><option>A<div><option selected>B</div></option><button><selectedcontent></selectedcontent>" +
-                "</button></select>"
+            "<select><button><selectedcontent></selectedcontent></button>" +
+                "<option>X<span><option>Y</option></span></option></select>"
         )
         val select = body.first("select")
+        val copy = body.first("selectedcontent").first("option")
 
-        assertSame(select.children.first(), select.firstSelectedOption())
+        assertEquals("X<span><option>Y</option></span>", body.first("selectedcontent").contents())
+        assertEquals(listOf(select.children.last()), select.listOfOptions())
+        assertNull(copy.cachedNearestAncestorSelect)
+    }
+
+    @Test
+    fun `a selected option copied with the option around it doesn't become the selected option`() {
+        val body = body(
+            "<select><option>X<span><option selected>Y</option></span></option>" +
+                "<button><selectedcontent></selectedcontent></button></select>"
+        )
+
+        assertEquals("X<span><option>Y</option></span>", body.first("selectedcontent").contents())
+        assertSame(body.first("select").children.first(), body.first("select").firstSelectedOption())
+    }
+
+    @Test
+    fun `an option written in a selectedcontent element is not the select's`() {
+        val body = body("<select><button><selectedcontent><option selected>a</option></selectedcontent></button></select>")
+
+        assertEquals("<option>a</option>", body.first("selectedcontent").contents())
+        assertNull(body.first("select").firstSelectedOption())
+    }
+
+    @Test
+    fun `an option in an optgroup in a selectedcontent element is not the select's`() {
+        val body = body("<select><button><selectedcontent></button><option>a</select>")
+        val group = TreeNode.createElement("optgroup")
+        group.appendChild(option("b", selected = true))
+        body.first("selectedcontent").appendChild(group)
+
+        assertEquals("a<optgroup><option>b</option></optgroup>", body.first("selectedcontent").contents())
+        assertNull(group.children.single().cachedNearestAncestorSelect)
+        assertSame(body.first("select").children.last(), body.first("select").firstSelectedOption())
+    }
+
+    @Test
+    fun `an option moved out of a selectedcontent element becomes the select's`() {
+        val body = body("<select><button><selectedcontent></button><option>a</select>")
+        val select = body.first("select")
+        val option = option("b", selected = true)
+        body.first("selectedcontent").appendChild(option)
+        select.appendChild(option)
+
+        assertSame(select, option.cachedNearestAncestorSelect)
+        assertSame(option, select.firstSelectedOption())
+        assertEquals("b", body.first("selectedcontent").contents())
     }
 
     @Test
@@ -223,25 +270,24 @@ internal class SelectedContentTest {
     }
 
     @Test
-    fun `the updates queued while replacing a selectedcontent element's children run after it`() {
+    fun `an option parsed into a selectedcontent element leaves the others alone`() {
         val body = body(
             "<select><button><selectedcontent></button><option>o0</option><selectedcontent><option selected>p</select>"
         )
         val selectedcontents = body.descendants().filter { it.localName == "selectedcontent" }
 
-        assertEquals(listOf("o0", "o0"), selectedcontents.map { it.contents() }.toList())
+        assertEquals(listOf("o0", "o0<option>p</option>"), selectedcontents.map { it.contents() }.toList())
     }
 
     @Test
-    fun `updates queued by an update that an attribute started run after it`() {
+    fun `selecting an option in a selectedcontent element updates nothing`() {
         val body = body("<select><button><selectedcontent></button><option>o0</option><selectedcontent></select>")
         val selectedcontents = body.descendants().filter { it.localName == "selectedcontent" }.toList()
         val option = option("y")
         selectedcontents[1].appendChild(option)
-        // Selecting y copies it into both, which removes it, and the update that removal queues copies o0 into both
         option.setAttribute("selected", "")
 
-        assertEquals(listOf("o0", "o0"), selectedcontents.map { it.contents() })
+        assertEquals(listOf("o0", "o0<option>y</option>"), selectedcontents.map { it.contents() })
     }
 
     @Test
@@ -382,9 +428,7 @@ internal class SelectedContentTest {
 
                 val where = "round $round step $step"
                 for (select in elements("select")) {
-                    val listed = mutableListOf<TreeNode>()
-                    select.forEachInListOfOptions { listed += it }
-                    val selected = listed.filter { it.selectedness }
+                    val selected = select.listOfOptions().filter { it.selectedness }
                     assertTrue(selected.size <= 1, "$where: ${selected.size} selected")
                     assertEquals(selected.firstOrNull(), select.firstSelectedOption(), where)
                 }

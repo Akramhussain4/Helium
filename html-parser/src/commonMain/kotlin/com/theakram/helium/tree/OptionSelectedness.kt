@@ -38,7 +38,8 @@ internal fun TreeNode.hasContentAttribute(localName: String): Boolean =
 /** Whether this is an HTML element whose descendants are left out of a select's list of options. */
 private fun TreeNode.endsListOfOptionsSearch(): Boolean =
     type == NodeType.ELEMENT && namespace == Namespaces.HTML &&
-        (localName == "select" || localName == "hr" || localName == "option" || localName == "datalist")
+        (localName == "select" || localName == "hr" || localName == "option" || localName == "datalist" ||
+            localName == "selectedcontent")
 
 /**
  * Calls [action] with each option element in this select element's list of options, in tree order.
@@ -85,8 +86,12 @@ private fun TreeNode.isDisabledOption(): Boolean {
     if (hasContentAttribute("disabled")) return true
     var ancestor = parent
     while (ancestor != null) {
+        if (ancestor.isHtmlElement("select") || ancestor.isHtmlElement("hr") || ancestor.isHtmlElement("datalist") ||
+            ancestor.isHtmlElement("option")
+        ) {
+            return false
+        }
         if (ancestor.isHtmlElement("optgroup")) return ancestor.hasContentAttribute("disabled")
-        if (ancestor.endsListOfOptionsSearch()) return false
         ancestor = ancestor.parent
     }
     return false
@@ -113,7 +118,9 @@ internal fun TreeNode.nearestAncestorSelect(): TreeNode? {
     // Step 2:
     var ancestor = parent
     while (ancestor != null) {
-        if (ancestor.isHtmlElement("datalist") || ancestor.isHtmlElement("hr") || ancestor.isHtmlElement("option")) {
+        if (ancestor.isHtmlElement("datalist") || ancestor.isHtmlElement("hr") || ancestor.isHtmlElement("option") ||
+            ancestor.isHtmlElement("selectedcontent")
+        ) {
             return null
         }
         if (ancestor.isHtmlElement("optgroup")) {
@@ -436,27 +443,13 @@ internal fun selectNodeRemoved(removed: TreeNode, oldRoot: TreeNode) {
 
 /**
  * Runs the selectedcontent updates queued on this tree root, as the microtasks the spec queues would run. An update
- * can queue more, which run too, but each select is updated once: a select whose update queues an update of itself
- * again, which the spec would go on doing for ever, is left as that update left it.
+ * doesn't queue more: the options it removes were in a selectedcontent element, so they weren't in the list of options
+ * of a select around it.
  */
 internal fun TreeNode.runPendingSelectedcontentUpdates() {
-    val updated = mutableListOf<TreeNode>()
-    // The updates insert and remove nodes, whose own updates join the queue instead of running in the middle
-    mutationDepth++
-    try {
-        while (true) {
-            val pending = pendingSelectedcontentUpdates ?: break
-            pendingSelectedcontentUpdates = null
-            for (select in pending) {
-                if (updated.any { it === select }) continue
-                updated += select
-                select.updateDescendantSelectedcontents()
-            }
-        }
-    } finally {
-        mutationDepth--
-        pendingSelectedcontentUpdates = null
-    }
+    val pending = pendingSelectedcontentUpdates ?: return
+    pendingSelectedcontentUpdates = null
+    for (select in pending) select.updateDescendantSelectedcontents()
 }
 
 /**
