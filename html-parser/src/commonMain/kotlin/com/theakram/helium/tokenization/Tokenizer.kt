@@ -26,7 +26,6 @@
 package com.theakram.helium.tokenization
 
 import com.theakram.helium.tokenization.states.StateTransition.ContinueInCurrentState
-import com.theakram.helium.tokenization.states.StateTransition.SwitchTo
 import com.theakram.helium.tokenization.states.StateTransition.ReconsumeIn
 import com.theakram.helium.tokenization.states.StateTransition
 import com.theakram.helium.tokenization.states.Data
@@ -92,12 +91,13 @@ internal class Tokenizer(
             val transition = currentState.consume(codePoint, this)
 
             when (transition) {
-                ContinueInCurrentState -> currentPosition += currentCharacterLength
-                is SwitchTo -> {
-                    currentState = transition.newState
+                is ContinueInCurrentState -> currentPosition += currentCharacterLength
+                is ReconsumeIn -> currentState = transition.newState
+                // Switch to
+                is TokenizationState -> {
+                    currentState = transition
                     currentPosition += currentCharacterLength
                 }
-                is ReconsumeIn -> currentState = transition.newState
             }
         }
     }
