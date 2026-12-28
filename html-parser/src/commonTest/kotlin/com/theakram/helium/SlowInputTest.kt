@@ -62,6 +62,10 @@ internal class SlowInputTest {
         assertErrorCount(2 * COUNT + 1, "<svg><x><desc><div><svg>" + "<g>".repeat(COUNT) + "</x>".repeat(COUNT))
 
     @Test
+    fun `foreign end tags in a template are ignored in linear time`() =
+        assertErrorCount(COUNT + 1, "<template><svg>" + "<g>".repeat(COUNT) + "</x>".repeat(COUNT))
+
+    @Test
     fun `start tags that look for a p element out of scope parse in linear time`() =
         assertErrorCount(1, "<p><object>" + "<div>".repeat(COUNT))
 

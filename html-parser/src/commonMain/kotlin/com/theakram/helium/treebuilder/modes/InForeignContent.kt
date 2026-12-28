@@ -199,10 +199,10 @@ internal object InForeignContent : InsertionMode {
             treeBuilder.parseError()
         }
 
-        // Step 3 (fragment case):
+        // Step 4 (fragment case):
         if (treeBuilder.openElementCount == 1) return continueInCurrentMode()
 
-        // Steps 4-7 go up the stack until they find an element that isn't an HTML element and has the token's tag name,
+        // Steps 5-7 go up the stack until they find an element that isn't an HTML element and has the token's tag name,
         // or an HTML element, which the topmost element is. Looking up where the last element with the tag name is, and
         // whether there is an HTML element below it, spares going up the stack.
         val ranks = treeBuilder.openElementRanks
@@ -213,13 +213,27 @@ internal object InForeignContent : InsertionMode {
         if (rank != -1) {
             val index = treeBuilder.openElementIndexOfRank(rank)
             if (ranks.countOfForeignFrom(rank) == treeBuilder.openElementCount - index) {
-                // Step 4:
+                // Step 5:
                 treeBuilder.popUntilElement(treeBuilder.elementStack[index])
                 return continueInCurrentMode()
             }
         }
-        // Step 7:
+
+        // Step 8. Step 3 is the same for the current node, which is never a template element here.
+        if (isLastHtmlElementTemplate(treeBuilder)) {
+            return if (token.name == "template") InHead.process(token, treeBuilder) else continueInCurrentMode()
+        }
+
+        // Step 9:
         return treeBuilder.currentMode.process(token, treeBuilder)
+    }
+
+    private fun isLastHtmlElementTemplate(treeBuilder: TreeBuilder): Boolean {
+        val ranks = treeBuilder.openElementRanks
+        val rank = ranks.lastHtml("template")
+        if (rank == -1) return false
+        val elementsBelow = treeBuilder.openElementCount - treeBuilder.openElementIndexOfRank(rank) - 1
+        return ranks.countOfForeignFrom(rank) == elementsBelow
     }
 
     private fun TreeNode.isSVGScript(): Boolean = namespace == Namespaces.SVG && localName == "script"
