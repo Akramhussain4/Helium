@@ -30,10 +30,10 @@ package com.theakram.helium
  * trust. There are no limits by default, as in the HTML spec. A limit never changes a tree: parsing either gives the
  * same tree as without it, or fails.
  *
- * [maxDepth] stops trees too deep for code that goes through them recursively, and parsing work that grows with the
- * depth. Neither limit keeps a parse from running out of memory, because the spec's algorithm can copy what it has
- * parsed many times: 1,200 characters of `<select>` elements nested in templates in each other's options can fill a
- * 1 GB heap at a depth of less than 100.
+ * Set [maxNodes] to keep a parse from running out of memory. The spec's algorithm can copy what it has parsed many
+ * times, so neither of the other limits does: 1,200 characters of `<select>` elements nested in templates in each
+ * other's options can fill a 1 GB heap at a depth of less than 100. [maxDepth] stops trees too deep for code that goes
+ * through them recursively, and parsing work that grows with the depth.
  *
  * Pass the limits by name, since more may be added.
  *
@@ -47,16 +47,26 @@ package com.theakram.helium
  * count. For [HTMLParser.parseFragment], the depth starts at 1 for the elements in the fragment it returns, wherever
  * the target is. Elements are checked where the input's tags first put them, even if the parser moves or removes them
  * later, and all elements where they end up. The default, [Int.MAX_VALUE], is no limit.
+ * @property maxNodes the most nodes that a parse can create. Elements, text, comments, processing instructions and the
+ * doctype each count as one, and so does each attribute of an element. A run of text counts once, however long it is,
+ * but a copy of it counts one more for every 100 UTF-16 code units. Nodes the parser adds itself count, and so do nodes
+ * it creates and then replaces or drops, including every copy it makes of a formatting element or of a selected
+ * option's contents, so the tree can have fewer nodes than were counted. Documents and document fragments, such as a
+ * template's contents, don't count, and neither does the html element that [HTMLParser.parseFragment] parses in,
+ * although attributes that `<html>` tags add to it do. Parsing stops before creating a node too many. Changes made to
+ * the tree after it was parsed don't count. The default, [Int.MAX_VALUE], is no limit.
  * @throws IllegalArgumentException if a limit is less than 1
  */
 // To add a limit, add a parameter with a default value at the end, and keep the constructor without it, and with its
 // default values, as a secondary one that is @Deprecated with DeprecationLevel.HIDDEN, for code compiled against it.
 public class ParserLimits(
     public val maxInputLength: Int = Int.MAX_VALUE,
-    public val maxDepth: Int = Int.MAX_VALUE
+    public val maxDepth: Int = Int.MAX_VALUE,
+    public val maxNodes: Int = Int.MAX_VALUE
 ) {
     init {
         require(maxInputLength >= 1) { "maxInputLength must be at least 1, but is $maxInputLength" }
         require(maxDepth >= 1) { "maxDepth must be at least 1, but is $maxDepth" }
+        require(maxNodes >= 1) { "maxNodes must be at least 1, but is $maxNodes" }
     }
 }

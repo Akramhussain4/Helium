@@ -142,7 +142,7 @@ internal object FragmentParser {
 
         // Steps 20-21:
         tokenizer.tokenize(input)
-        treeBuilder.checkFinishedTree(fragment)
+        treeBuilder.finishParsing(fragment)
 
         // Step 22: The fragment was created with the target's node document, so adopting it into that changes nothing
         // Step 23:

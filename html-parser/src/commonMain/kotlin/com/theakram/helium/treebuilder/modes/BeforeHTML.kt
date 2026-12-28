@@ -87,6 +87,7 @@ internal object BeforeHTML : InsertionMode {
     }
 
     private fun handleAnythingElse(treeBuilder: TreeBuilder): InsertionModeTransition {
+        treeBuilder.countNode()
         val element = TreeNode.createElement(localName = "html")
         treeBuilder.insertElementAtAdjustedInsertionLocation(element, InsertionLocation(treeBuilder.document, null))
         treeBuilder.pushElement(element)
