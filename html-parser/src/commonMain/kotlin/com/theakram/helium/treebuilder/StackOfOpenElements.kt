@@ -37,27 +37,17 @@ internal class StackOfOpenElements {
 
     private val elements = mutableListOf<TreeNode>()
 
-    /**
-     * How many HTML elements with each tag name are on the stack, so that looking for one that isn't there, as most
-     * start tags do for a p element in button scope, needn't go through the whole stack.
-     */
-    private val htmlElementCounts = HashMap<String, Int>()
+    /** The rank of each element in [elements]. */
+    private val elementRanks = SortedInts()
+
+    /** The kind of each element in [elements]. */
+    private val kinds = ArrayList<OpenElementRanks.Kind>()
+
+    /** Where the last element of each kind is, for the steps that look for one. */
+    val ranks = OpenElementRanks()
 
     /** Whether the stack has an HTML element whose tag name is [tagName]. */
-    fun hasHtmlElement(tagName: String): Boolean = tagName in htmlElementCounts
-
-    private fun countAdded(element: TreeNode) {
-        val name = element.localName
-        if (name == null || element.namespace != Namespaces.HTML) return
-        htmlElementCounts[name] = (htmlElementCounts[name] ?: 0) + 1
-    }
-
-    private fun countRemoved(element: TreeNode) {
-        val name = element.localName
-        if (name == null || element.namespace != Namespaces.HTML) return
-        val count = htmlElementCounts[name] ?: return
-        if (count == 1) htmlElementCounts.remove(name) else htmlElementCounts[name] = count - 1
-    }
+    fun hasHtmlElement(tagName: String): Boolean = ranks.countOfHtml(tagName) > 0
 
     val currentNode: TreeNode?
         get() = elements.lastOrNull()
@@ -70,12 +60,14 @@ internal class StackOfOpenElements {
     fun isNotEmpty(): Boolean = elements.isNotEmpty()
 
     fun push(element: TreeNode) {
+        val rank = elementRanks.lastOrMinusOne() + 1
         elements.add(element)
-        countAdded(element)
+        elementRanks.add(rank)
+        kinds.add(ranks.add(element, rank))
     }
 
-    fun pop(): TreeNode? = elements.removeLastOrNull()?.also { popped ->
-        countRemoved(popped)
+    fun pop(): TreeNode? = currentNode?.also { popped ->
+        removeAt(lastIndex)
         // "When an option element option is popped off the stack of open elements of an HTML parser or XML parser,
         // update descendant selectedcontent elements for an option given option."
         // (https://html.spec.whatwg.org/multipage/form-elements.html#the-option-element)
@@ -106,34 +98,44 @@ internal class StackOfOpenElements {
 
     operator fun contains(element: TreeNode): Boolean = indexOf(element) >= 0
 
-    // An element is on the stack at most once, and the ones looked for are mostly near the current node
-    fun indexOf(element: TreeNode): Int = elements.lastIndexOf(element)
+    fun indexOf(element: TreeNode): Int {
+        val rank = ranks.rankOf(element)
+        if (rank != -1) return indexOfRank(rank)
+        // An element is on the stack at most once. Those that aren't looked up are mostly near the current node.
+        val firstIndex = OpenElementRanks.FIRST_RANK_LOOKED_UP
+        var index = if (size > firstIndex && ranks.isLookedUp(element)) firstIndex - 1 else lastIndex
+        while (index >= 0 && elements[index] !== element) index--
+        return index
+    }
 
-    fun indexOfLastTagName(tagName: String): Int {
-        return elements.indexOfLast {
-            it.namespace == Namespaces.HTML && it.localName == tagName
+    fun rankAt(index: Int): Int = elementRanks[index]
+
+    /** The index of the element whose rank is [rank], or -1 if [rank] is -1. */
+    fun indexOfRank(rank: Int): Int = if (rank == -1) -1 else elementRanks.indexOf(rank)
+
+    fun replaceAt(index: Int, element: TreeNode) {
+        val rank = elementRanks[index]
+        ranks.remove(elements[index], kinds[index], rank)
+        elements[index] = element
+        kinds[index] = ranks.add(element, rank)
+    }
+
+    /**
+     * Removes the element at [index] and inserts [element] immediately below the one at [belowIndex], no lesser index,
+     * on the stack. Only the elements between the two move, by one, each taking the rank of the one before it.
+     */
+    fun removeAtAndInsertBelow(index: Int, belowIndex: Int, element: TreeNode) {
+        ranks.remove(elements[index], kinds[index], elementRanks[index])
+        for (i in index until belowIndex) {
+            val moved = elements[i + 1]
+            val kind = kinds[i + 1]
+            ranks.move(moved, kind, elementRanks[i + 1], elementRanks[i])
+            elements[i] = moved
+            kinds[i] = kind
         }
+        kinds[belowIndex] = ranks.add(element, elementRanks[belowIndex])
+        elements[belowIndex] = element
     }
-
-    fun insertAfter(afterElement: TreeNode, newElement: TreeNode) {
-        val index = indexOf(afterElement)
-        require(index >= 0) { "Element not found in stack" }
-        elements.add(index + 1, newElement)
-        countAdded(newElement)
-    }
-
-    fun replace(oldElement: TreeNode, newElement: TreeNode): Boolean {
-        val index = indexOf(oldElement)
-        return if (index >= 0) {
-            elements[index] = newElement
-            countRemoved(oldElement)
-            countAdded(newElement)
-            true
-        } else {
-            false
-        }
-    }
-
 
     inline fun findLast(predicate: (TreeNode) -> Boolean): TreeNode? {
         return elements.findLast(predicate)
@@ -146,9 +148,13 @@ internal class StackOfOpenElements {
     fun remove(element: TreeNode): Boolean {
         val index = indexOf(element)
         if (index < 0) return false
-        elements.removeAt(index)
-        countRemoved(element)
+        removeAt(index)
         return true
+    }
+
+    fun removeAt(index: Int) {
+        ranks.remove(elements.removeAt(index), kinds.removeAt(index), elementRanks[index])
+        elementRanks.removeAt(index)
     }
 
     /**
@@ -163,7 +169,9 @@ internal class StackOfOpenElements {
 
     fun clear() {
         elements.clear()
-        htmlElementCounts.clear()
+        kinds.clear()
+        elementRanks.clear()
+        ranks.clear()
     }
 
     override fun toString(): String {

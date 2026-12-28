@@ -97,17 +97,20 @@ internal class AdoptionAgencyAlgorithm(
             }
 
             // Step 4.7:
-            val furthestBlock = findFurthestBlock(formattingElement)
+            val formattingElementIndex = stack.indexOf(formattingElement)
+            var furthestBlockIndex = indexOfFurthestBlock(formattingElementIndex)
 
             // Step 4.8:
-            if (furthestBlock == null) {
+            if (furthestBlockIndex == -1) {
                 stack.popUntilElement(formattingElement)
                 activeFormattingElements.remove(formattingElement)
                 return true
             }
 
+            val furthestBlock = stack[furthestBlockIndex]
+
             // Step 4.9:
-            val commonAncestor = stack[stack.indexOf(formattingElement) - 1]
+            val commonAncestor = stack[formattingElementIndex - 1]
 
             // Step 4.10: The bookmark is at formattingElement's position until it is moved after a new node
             var bookmarkAfter: TreeNode? = null
@@ -116,7 +119,7 @@ internal class AdoptionAgencyAlgorithm(
             var node: TreeNode = furthestBlock
             var lastNode: TreeNode = furthestBlock
             // Removing node from the stack doesn't move the elements above it, so its index keeps finding them
-            var nodeIndex = stack.indexOf(furthestBlock)
+            var nodeIndex = furthestBlockIndex
 
             // Steps 4.12-4.13: pendingRedirects stays empty without a sanitizer configuration
 
@@ -147,14 +150,15 @@ internal class AdoptionAgencyAlgorithm(
 
                 // Step 4.16.5:
                 if (!activeFormattingElements.contains(node)) {
-                    stack.remove(node)
+                    stack.removeAt(nodeIndex)
+                    furthestBlockIndex--
                     continue
                 }
 
                 // Step 4.16.6:
                 val newElement = createElementForTokenOf(node, intendedParent = commonAncestor)
                 activeFormattingElements.replace(node, newElement)
-                stack.replace(node, newElement)
+                stack.replaceAt(nodeIndex, newElement)
                 node = newElement
 
                 // Step 4.16.7:
@@ -201,8 +205,7 @@ internal class AdoptionAgencyAlgorithm(
             }
 
             // Step 4.24:
-            stack.remove(formattingElement)
-            stack.insertAfter(furthestBlock, newElement)
+            stack.removeAtAndInsertBelow(formattingElementIndex, furthestBlockIndex, newElement)
 
             // Steps 4.25-4.27: With sanitizerAction "Keep", move furthestBlock's children into newElement
             furthestBlock.children.toList().forEach { child -> newElement.appendChild(child) }
@@ -211,7 +214,7 @@ internal class AdoptionAgencyAlgorithm(
             newElementParent.insertBefore(newElement, newElementRefNode)
 
             // Steps 4.28-4.29:
-            var belowIndex = stack.indexOf(newElement) + 1
+            var belowIndex = furthestBlockIndex + 1
             while (belowIndex < stack.size && treeBuilder.insertionTargetRedirectionMap.containsKey(stack[belowIndex])) {
                 treeBuilder.insertionTargetRedirectionMap[stack[belowIndex]] =
                     treeBuilder.adjustedInsertionLocation(InsertionLocation(newElement, null))
@@ -220,14 +223,13 @@ internal class AdoptionAgencyAlgorithm(
         }
     }
 
-    // The topmost node lower in the stack than formattingElement that is in the special category
-    private fun findFurthestBlock(formattingElement: TreeNode): TreeNode? {
-        for (i in (stack.indexOf(formattingElement) + 1) until stack.size) {
-            if (TreeConstructionConstants.isSpecialElement(stack[i])) {
-                return stack[i]
-            }
+    // The index of the topmost node lower in the stack than the formatting element that is in the special category, or
+    // -1 if there is none
+    private fun indexOfFurthestBlock(formattingElementIndex: Int): Int {
+        for (i in (formattingElementIndex + 1) until stack.size) {
+            if (TreeConstructionConstants.isSpecialElement(stack[i])) return i
         }
-        return null
+        return -1
     }
 
     // Creates an element for the token for which element, an element in the list of active formatting elements, was

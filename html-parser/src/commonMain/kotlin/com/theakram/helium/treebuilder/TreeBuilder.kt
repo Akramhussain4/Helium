@@ -140,6 +140,12 @@ internal class TreeBuilder(
     /** Whether the stack of open elements has an HTML element whose tag name is [tagName]. */
     internal fun hasOpenHtmlElement(tagName: String): Boolean = stack.hasHtmlElement(tagName)
 
+    /** Where the last element of each kind is on the stack of open elements. */
+    internal val openElementRanks: OpenElementRanks get() = stack.ranks
+
+    /** The index in [elementStack] of the element whose rank is [rank]. */
+    internal fun openElementIndexOfRank(rank: Int): Int = stack.indexOfRank(rank)
+
     /** The number of elements on the stack of open elements. */
     internal val openElementCount: Int get() = stack.size
     internal val currentMode: InsertionMode get() = insertionMode
@@ -365,8 +371,8 @@ internal class TreeBuilder(
     internal fun hasElementInTableScope(tagName: String): Boolean =
         scopeChecker.hasElementInTableScope(tagName)
 
-    internal fun hasElementInScopeMatching(matches: (TreeNode) -> Boolean): Boolean =
-        scopeChecker.hasElementInScopeMatching(matches)
+    internal fun hasElementInScope(tagNames: Set<String>): Boolean =
+        scopeChecker.hasElementInScope(tagNames)
 
     internal fun enableFosterParenting() = fosterParenting.enable()
 
