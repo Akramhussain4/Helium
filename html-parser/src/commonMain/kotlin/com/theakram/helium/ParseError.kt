@@ -31,7 +31,8 @@ package com.theakram.helium
  * @property code The error's code from the spec's table of parse errors, such as "eof-in-tag", or null for a parse
  * error the spec gives no dedicated code, as for most of those of tree construction
  * @property position Where the parser was in the input when it reported the error: an index into the input, in UTF-16
- * units, after its newlines are normalized and without the byte order mark that [HTMLParser.parse] ignores
+ * units, after its newlines are normalized and without the byte order mark that [HTMLParser.parse] ignores. [location]
+ * has the place in the original input
  *
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#parse-errors
  */
@@ -39,5 +40,16 @@ public data class ParseError(
     val code: String?,
     val position: Int
 ) {
+    /**
+     * Where [position] is in the original input, or null if the error isn't from [HTMLParser.errors] but made with the
+     * constructor or [copy]. Errors that only differ in this are equal.
+     */
+    public var location: InputLocation? = null
+        private set
+
+    internal constructor(code: String?, position: Int, location: InputLocation) : this(code, position) {
+        this.location = location
+    }
+
     override fun toString(): String = "ParseError(${code ?: "tree construction error"} at position $position)"
 }
