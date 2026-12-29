@@ -110,6 +110,11 @@ internal class TextRunTest {
         "ab</body> cd ef</html> gh ij",
         "<select>ab<option>cd ef<optgroup>gh ij</select>kl",
         "<select><button><selectedcontent></button><option>ab cd<option selected>ef gh</select>",
+        "<select multiple><selectedcontent>ab</selectedcontent><option>cd ef<option><b>gh</option>ij kl</select>",
+        "<select multiple><selectedcontent></selectedcontent><option>ab<?marker name='a'></select>" +
+            "<template for='a'>cd ef</template>gh",
+        "<select multiple><selectedcontent></selectedcontent><?marker name='a'></select>" +
+            "<template for='a'><option>ab cd</option></template>ef",
         // Template contents that go before an end marker
         "<div><?start name='a'?>x<?end?>y</div><template for='a'>ab cd</template>ef",
         // Foreign content, and HTML in it

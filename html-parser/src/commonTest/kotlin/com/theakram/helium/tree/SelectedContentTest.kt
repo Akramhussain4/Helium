@@ -89,13 +89,6 @@ internal class SelectedContentTest {
     }
 
     @Test
-    fun `a select with a multiple attribute leaves its selectedcontent elements alone`() {
-        val body = body("<select multiple><button><selectedcontent></button><option selected>a</select>")
-
-        assertEquals("", body.first("selectedcontent").contents())
-    }
-
-    @Test
     fun `every selectedcontent element of the select is updated`() {
         val body = body(
             "<select><button><selectedcontent></selectedcontent><span><selectedcontent></span></button>" +
@@ -305,16 +298,6 @@ internal class SelectedContentTest {
         contents.appendChild(body.first("select").listOfOptions()[1])
 
         assertEquals("a<template><option>b</option></template>", body.first("selectedcontent").innerHtml().replace(" selected=\"\"", ""))
-    }
-
-    @Test
-    fun `adding a multiple attribute stops updates`() {
-        val body = body("<select><button><selectedcontent></button><option>a<option>b</select>")
-        val select = body.first("select")
-        select.setAttribute("multiple", "")
-        select.children.last().setAttribute("selected", "")
-
-        assertEquals("a", body.first("selectedcontent").contents())
     }
 
     @Test

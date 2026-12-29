@@ -234,8 +234,8 @@ public class TreeNode internal constructor(
 
     /**
      * What Helium keeps for some kinds of nodes only: the [formOwnerIndex] of a Document, the [elementsOutsideForm] of
-     * a form element and the [selectState] of a select element. They share a field because each field takes memory in
-     * every node.
+     * a form element, the [selectState] of a select element and the [sourceOption] of an option element. They share a
+     * field because each field takes memory in every node.
      */
     private var stateOfKind: Any? = null
 
@@ -280,13 +280,26 @@ public class TreeNode internal constructor(
         get() = stateOfKind as? SelectState ?: SelectState().also { stateOfKind = it }
 
     /**
+     * For an option element that is a copy in the selectedcontent element of a select element with a multiple attribute,
+     * the option element it is a copy of.
+     *
+     * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#concept-option-source-option
+     */
+    internal var sourceOption: TreeNode?
+        get() = stateOfKind as? TreeNode
+        set(value) {
+            stateOfKind = value
+        }
+
+    /**
      * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#selectedcontent-disabled
      */
     internal var selectedcontentDisabled: Boolean = false
 
     /**
-     * For an option element that was copied into a selectedcontent element, and for the selectedcontent element, an
-     * object that is the same for both as long as the contents of neither have changed since. Null otherwise.
+     * For an option element that was copied into a selectedcontent element, and for the selectedcontent element, or the
+     * copy in it if the select element has a multiple attribute, an object that is the same for both as long as the
+     * contents of neither have changed since. Null otherwise.
      */
     internal var contentsVersion: Any? = null
 
@@ -301,7 +314,10 @@ public class TreeNode internal constructor(
         var node: TreeNode? = this
         while (node != null && node.isInTrackedContents) {
             node.isInTrackedContents = false
-            node.contentsVersion = null
+            if (node.contentsVersion != null) {
+                node.contentsVersion = null
+                if (node.isHtmlElement("option")) node.cachedNearestAncestorSelect?.selectState?.optionsVersion = null
+            }
             node = node.parent ?: node.host
         }
     }

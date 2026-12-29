@@ -42,6 +42,43 @@ internal class SelectState {
      */
     var hasPendingSelectedcontentUpdate: Boolean = false
 
+    /** Whether the select element is on a parser's stack of open elements. */
+    var isOpen: Boolean = false
+
+    /** The updates that the parser which created the select element runs when it finishes, or null if none did. */
+    var updatesAfterParsing: SelectedcontentUpdatesAfterParsing? = null
+
+    /**
+     * For a select element with a multiple attribute, the [TreeNode.contentsVersion] of the selectedcontent elements that
+     * have a copy of each option as it is now. Null once an option joined or left its list of options or has changed,
+     * other than in its selectedness, which the copies follow at once.
+     */
+    var optionsVersion: Any? = null
+
     /** The select element's enabled selectedcontent descendants in tree order, or null if they need finding. */
     var selectedcontentsInTreeOrder: MutableList<TreeNode>? = null
+}
+
+/**
+ * The selectedcontent updates of select elements with a multiple attribute that were queued while a parser was changing
+ * their options. The spec queues them as microtasks. An inserted option's contents are parsed after its insertion, so
+ * the updates wait until the parser finishes, and so an update for each of many options isn't needed either.
+ */
+internal class SelectedcontentUpdatesAfterParsing {
+    private val selects = mutableListOf<TreeNode>()
+
+    /** Whether the parser is still parsing. After that, updates run when the change that queued them finishes. */
+    var isParsing: Boolean = true
+        private set
+
+    fun add(select: TreeNode) {
+        selects += select
+    }
+
+    /** Must be called once the parser has parsed all of its input. */
+    fun run() {
+        isParsing = false
+        for (select in selects) select.performPendingSelectedcontentUpdate()
+        selects.clear()
+    }
 }

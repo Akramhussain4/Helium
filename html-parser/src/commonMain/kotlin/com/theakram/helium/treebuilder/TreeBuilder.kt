@@ -355,6 +355,8 @@ internal class TreeBuilder(
 
     /** Checks the finished tree under [root], a document or document fragment, and stops counting its nodes. */
     internal fun finishParsing(root: TreeNode) {
+        // Before the limits are done, since it copies options
+        stack.updatesAfterParsing.run()
         nodeLimit?.parsingStopped()
         depthLimit?.checkTree(root)
     }
