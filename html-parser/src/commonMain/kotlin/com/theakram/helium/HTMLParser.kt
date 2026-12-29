@@ -58,6 +58,10 @@ public class HTMLParser @JvmOverloads constructor(
     public constructor(scriptingEnabled: Boolean = true) : this(ParserLimits(), scriptingEnabled)
 
     private val _errors = mutableListOf<ParseError>()
+
+    /** Finds where errors are in the input during a parse. It is null otherwise, since it refers to the input. */
+    private var locator: InputLocator? = null
+
     private val tokenizer = Tokenizer(
         onTokenEmitted = ::processToken,
         onParseError = ::handleParseError,
@@ -99,14 +103,18 @@ public class HTMLParser @JvmOverloads constructor(
         tokenizer.reset()
         treeBuilder.reset()
         checkLength(html)
+        // Browsers remove it when they decode a page, before the tokenizer sees it
+        val input = html.removePrefix(BYTE_ORDER_MARK)
+        locator = InputLocator(html, start = html.length - input.length)
         try {
-            // Browsers remove it when they decode a page, before the tokenizer sees it
-            tokenizer.tokenize(html.removePrefix(BYTE_ORDER_MARK))
+            tokenizer.tokenize(input)
             treeBuilder.finishParsing(document)
         } catch (e: ParserLimitExceededException) {
             // Frees the tree so far, which can be large
             treeBuilder.reset()
             throw e
+        } finally {
+            locator = null
         }
         return document
     }
@@ -125,14 +133,19 @@ public class HTMLParser @JvmOverloads constructor(
     public fun parseFragment(html: String, target: TreeNode): TreeNode {
         _errors.clear()
         checkLength(html)
-        return FragmentParser.parseFragment(
-            target = target,
-            input = html,
-            scriptingMode = ScriptingMode.INERT,
-            isContextDocumentScriptingDisabled = !scriptingEnabled,
-            onParseError = ::handleParseError,
-            limits = limits
-        )
+        locator = InputLocator(html, start = 0)
+        try {
+            return FragmentParser.parseFragment(
+                target = target,
+                input = html,
+                scriptingMode = ScriptingMode.INERT,
+                isContextDocumentScriptingDisabled = !scriptingEnabled,
+                onParseError = ::handleParseError,
+                limits = limits
+            )
+        } finally {
+            locator = null
+        }
     }
 
     private fun checkLength(html: String) {
@@ -146,7 +159,8 @@ public class HTMLParser @JvmOverloads constructor(
     }
 
     private fun handleParseError(code: String?, position: Int) {
-        _errors.add(ParseError(code, position))
+        val locator = checkNotNull(locator) { "Errors are only reported during a parse" }
+        _errors.add(ParseError(code, position, locator.locate(position)))
     }
 
     private fun processToken(token: Token) {

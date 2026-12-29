@@ -150,6 +150,22 @@ final class com.theakram.helium/HTMLParser { // com.theakram.helium/HTMLParser|n
     final fun parseFragment(kotlin/String, com.theakram.helium.tree/TreeNode): com.theakram.helium.tree/TreeNode // com.theakram.helium/HTMLParser.parseFragment|parseFragment(kotlin.String;com.theakram.helium.tree.TreeNode){}[0]
 }
 
+final class com.theakram.helium/InputLocation { // com.theakram.helium/InputLocation|null[0]
+    final val column // com.theakram.helium/InputLocation.column|{}column[0]
+        final fun <get-column>(): kotlin/Int // com.theakram.helium/InputLocation.column.<get-column>|<get-column>(){}[0]
+    final val line // com.theakram.helium/InputLocation.line|{}line[0]
+        final fun <get-line>(): kotlin/Int // com.theakram.helium/InputLocation.line.<get-line>|<get-line>(){}[0]
+    final val offset // com.theakram.helium/InputLocation.offset|{}offset[0]
+        final fun <get-offset>(): kotlin/Int // com.theakram.helium/InputLocation.offset.<get-offset>|<get-offset>(){}[0]
+
+    final fun component1(): kotlin/Int // com.theakram.helium/InputLocation.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // com.theakram.helium/InputLocation.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // com.theakram.helium/InputLocation.component3|component3(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.theakram.helium/InputLocation.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.theakram.helium/InputLocation.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.theakram.helium/InputLocation.toString|toString(){}[0]
+}
+
 final class com.theakram.helium/ParseError { // com.theakram.helium/ParseError|null[0]
     constructor <init>(kotlin/String?, kotlin/Int) // com.theakram.helium/ParseError.<init>|<init>(kotlin.String?;kotlin.Int){}[0]
 
@@ -157,6 +173,9 @@ final class com.theakram.helium/ParseError { // com.theakram.helium/ParseError|n
         final fun <get-code>(): kotlin/String? // com.theakram.helium/ParseError.code.<get-code>|<get-code>(){}[0]
     final val position // com.theakram.helium/ParseError.position|{}position[0]
         final fun <get-position>(): kotlin/Int // com.theakram.helium/ParseError.position.<get-position>|<get-position>(){}[0]
+
+    final var location // com.theakram.helium/ParseError.location|{}location[0]
+        final fun <get-location>(): com.theakram.helium/InputLocation? // com.theakram.helium/ParseError.location.<get-location>|<get-location>(){}[0]
 
     final fun component1(): kotlin/String? // com.theakram.helium/ParseError.component1|component1(){}[0]
     final fun component2(): kotlin/Int // com.theakram.helium/ParseError.component2|component2(){}[0]

@@ -11,6 +11,18 @@ public final class com/theakram/helium/HTMLParser {
 	public final fun parseFragment (Ljava/lang/String;Lcom/theakram/helium/tree/TreeNode;)Lcom/theakram/helium/tree/TreeNode;
 }
 
+public final class com/theakram/helium/InputLocation {
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColumn ()I
+	public final fun getLine ()I
+	public final fun getOffset ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/theakram/helium/ParseError {
 	public fun <init> (Ljava/lang/String;I)V
 	public final fun component1 ()Ljava/lang/String;
@@ -19,6 +31,7 @@ public final class com/theakram/helium/ParseError {
 	public static synthetic fun copy$default (Lcom/theakram/helium/ParseError;Ljava/lang/String;IILjava/lang/Object;)Lcom/theakram/helium/ParseError;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCode ()Ljava/lang/String;
+	public final fun getLocation ()Lcom/theakram/helium/InputLocation;
 	public final fun getPosition ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
