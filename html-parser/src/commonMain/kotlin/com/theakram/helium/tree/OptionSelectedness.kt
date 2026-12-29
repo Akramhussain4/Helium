@@ -494,9 +494,10 @@ internal fun TreeNode.selectednessAttributeChanged(
     val addedOrRemoved = (oldValue == null) != (newValue == null)
     when (this.localName) {
         "option" -> when (localName) {
-            // "Whenever an option element option's selected attribute is added or removed"
+            // The option element's attribute change steps, steps 1-3:
             "selected" -> if (addedOrRemoved) {
                 var hasChanged = false
+                // Step 4:
                 if (!dirtiness) {
                     if (newValue != null && !selectedness) {
                         selectedness = true
@@ -507,24 +508,26 @@ internal fun TreeNode.selectednessAttributeChanged(
                         hasChanged = true
                     }
                 }
+                // Steps 5-7:
                 cachedNearestAncestorSelect?.resetSelectedness(hasChanged)
             }
 
-            // "Whenever an option element's disabled attribute is added or removed"
+            // The same steps, in which hasChanged stays false
             "disabled" -> if (addedOrRemoved) cachedNearestAncestorSelect?.resetSelectedness(false)
         }
 
-        // "Whenever an optgroup element's disabled attribute is added or removed"
+        // The optgroup element's attribute change steps, steps 1-4:
         "optgroup" -> if (localName == "disabled" && addedOrRemoved) {
             nearestAncestorSelect()?.resetSelectedness(false)
         }
 
         "select" -> when (localName) {
-            // "Whenever a select element's size attribute is set, changed, or removed"
+            // The select element's attribute change steps, step 1:
             "size" -> resetSelectedness(false)
 
-            // "Whenever a select element select's multiple attribute is added or removed"
+            // Step 2:
             "multiple" -> if (addedOrRemoved) {
+                // Step 3:
                 if (newValue == null) {
                     var foundSelected = false
                     forEachInListOfOptions { option ->
@@ -534,7 +537,9 @@ internal fun TreeNode.selectednessAttributeChanged(
                         }
                     }
                 }
+                // Step 4:
                 resetSelectedness(true)
+                // Step 5:
                 if (oldValue == null) cloneOptionsIntoDescendantSelectedcontents()
             }
         }

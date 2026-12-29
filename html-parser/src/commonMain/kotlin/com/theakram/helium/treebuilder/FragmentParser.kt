@@ -38,7 +38,10 @@ import com.theakram.helium.treebuilder.modes.InTemplate
  * Parses [input] as the contents of a target element, as setting innerHTML does. The parser has no sanitizer
  * configuration and doesn't allow declarative shadow roots, as for innerHTML.
  *
- * Spec: https://html.spec.whatwg.org/multipage/parsing.html#html-fragment-parsing-algorithm
+ * The numbered steps are those of "initialize an HTML fragment parser", except where they say otherwise.
+ *
+ * Spec: https://html.spec.whatwg.org/multipage/parsing.html#html-fragment-parsing-algorithm and
+ * https://html.spec.whatwg.org/multipage/parsing.html#initialize-an-html-fragment-parser
  */
 internal object FragmentParser {
 
@@ -57,26 +60,25 @@ internal object FragmentParser {
         onParseError: (code: String?, position: Int) -> Unit = { _, _ -> },
         limits: ParserLimits = ParserLimits()
     ): TreeNode {
-        // Step 1:
         check(scriptingMode == ScriptingMode.INERT || scriptingMode == ScriptingMode.FRAGMENT) {
-            "The fragment parsing scripting mode must be Inert or Fragment"
+            "The scripting mode of a fragment parser must be INERT or FRAGMENT"
         }
 
-        // Steps 2-3:
+        // Step 1:
         val context = requireNotNull(if (target.type == NodeType.ELEMENT) target else target.host) {
             "The target must be an element or a document fragment with a host"
         }
 
-        // Step 5:
+        // Step 2:
         val contextDocument = context.nodeDocument
 
-        // Step 8: Scripting is disabled for a node whose node document's browsing context is null
+        // Step 11: Scripting is disabled for a node whose node document's browsing context is null
         val parserScriptingMode = when {
             isContextDocumentScriptingDisabled || contextDocument?.isInertTemplateDocument == true -> ScriptingMode.DISABLED
             else -> scriptingMode
         }
 
-        // Step 9:
+        // Step 5:
         lateinit var tokenizer: Tokenizer
         val treeBuilder = TreeBuilder(
             onSwitchTokenizerState = { stateType ->
@@ -86,6 +88,7 @@ internal object FragmentParser {
             onParseError = { code -> onParseError(code, tokenizer.currentPosition) },
             limits = limits
         )
+        // Step 6:
         treeBuilder.contextElement = context
         tokenizer = Tokenizer(
             onTokenEmitted = { token ->
@@ -96,62 +99,67 @@ internal object FragmentParser {
             onCharacterRun = treeBuilder::processCharacterRun
         )
 
-        // Step 4:
+        // Steps 7-9: N/A. Helium has no streaming parsers, declarative shadow roots or sanitizer.
+        // Step 10: The parser's scripting mode says this. Without scripts, it changes nothing.
+
+        // HTML fragment parsing algorithm, step 1:
         val document = treeBuilder.document
 
-        // Steps 6-7: A context that was never in a document is taken to be in a no-quirks one
+        // Steps 3-4: A context that was never in a document is taken to be in a no-quirks one
         val contextDocumentMode = contextDocument?.quirksMode
         if (contextDocumentMode == QuirksMode.QUIRKS || contextDocumentMode == QuirksMode.LIMITED_QUIRKS) {
             document.quirksMode = contextDocumentMode
         }
 
-        // Step 10:
+        // Step 12:
         tokenizer.switchState(getInitialTokenizerState(context, parserScriptingMode))
 
-        // Step 11:
+        // Step 13:
         val root = TreeNode.createElement(
             localName = "html",
             namespace = Namespaces.HTML,
             attributes = emptyList()
         )
 
-        // Step 12:
+        // Step 14:
         document.appendChild(root)
 
-        // Step 13:
+        // Step 15:
         treeBuilder.pushElement(root)
 
-        // Step 14:
+        // HTML fragment parsing algorithm, step 2:
         val fragment = TreeNode.createDocumentFragment().also { it.rootNodeDocument = target.nodeDocument }
 
-        // Step 15:
+        // Step 16:
         treeBuilder.insertionTargetRedirectionMap[root] = InsertionLocation(fragment, null)
 
-        // Step 16:
+        // Step 17:
         if (context.namespace == Namespaces.HTML && context.localName == "template") {
             treeBuilder.pushTemplateInsertionMode(InTemplate)
         }
 
-        // Step 17:
+        // Step 18:
         treeBuilder.contextElementStartTag = startTagTokenOf(context)
 
-        // Step 18:
+        // Step 19:
         treeBuilder.resetInsertionModeAppropriately()
 
-        // Step 19:
+        // Step 20:
         setFormElementPointer(treeBuilder, context)
 
-        // Steps 20-21:
+        // HTML fragment parsing algorithm, steps 4-5:
         tokenizer.tokenize(input)
         treeBuilder.finishParsing(fragment)
 
-        // Step 22: The fragment was created with the target's node document, so adopting it into that changes nothing
-        // Step 23:
+        // HTML fragment parsing algorithm, step 6: The fragment was created with the target's node document, so
+        // adopting it into that changes nothing
+        // HTML fragment parsing algorithm, step 7:
         return fragment
     }
 
     /**
-     * "A start tag token whose name is the local name of context and whose attributes are the attributes of context".
+     * "A start tag token whose name is the local name of contextElement and whose attributes are the attributes of
+     * contextElement".
      * A token's attributes have names but no namespaces, so they are keyed by qualified name, keeping the first of
      * any that share one, as the tokenizer keeps the first of duplicate attributes.
      */

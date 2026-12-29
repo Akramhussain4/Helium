@@ -100,7 +100,7 @@ internal object InHead : InsertionMode {
             }
 
             is Token.StartTag if token.name == "noscript" -> {
-                // The scripting mode is Disabled
+                // Parser scripting disabled is true
                 treeBuilder.insertElement(token.name, attributes = InHeadHelpers.toAttributeList(token.attributes))
                 switchTo(InHeadNoScript)
             }
@@ -146,18 +146,18 @@ internal object InHead : InsertionMode {
             InHeadHelpers.toAttributeList(token.attributes),
             intendedParent = treeBuilder.appropriatePlaceForInsertingNode().targetParent
         )
-        // Step 2: N/A. Helium doesn't execute scripts, so script elements have no parser document or force async.
-        // Step 3: N/A. Likewise, script elements have no already started to set when the scripting mode is Inert.
-        // Step 4: N/A. Helium has no document.write() or document.writeln().
-        // Step 5:
-        treeBuilder.insertElementAtAdjustedInsertionLocation(scriptElement)
-        // Step 6:
-        treeBuilder.pushElement(scriptElement)
+        // Steps 2-5: N/A. Helium doesn't execute scripts, so script elements have no parser document, intended
+        // document, force async or already started.
+        // Step 6: N/A. Helium has no document.write() or document.writeln().
         // Step 7:
-        treeBuilder.switchTokenizerState(TokenizerStateType.SCRIPT_DATA)
+        treeBuilder.insertElementAtAdjustedInsertionLocation(scriptElement)
         // Step 8:
-        treeBuilder.saveOriginalInsertionMode()
+        treeBuilder.pushElement(scriptElement)
         // Step 9:
+        treeBuilder.switchTokenizerState(TokenizerStateType.SCRIPT_DATA)
+        // Step 10:
+        treeBuilder.saveOriginalInsertionMode()
+        // Step 11:
         return switchTo(Text)
     }
 
@@ -190,14 +190,15 @@ internal object InHead : InsertionMode {
         val insertionLocation = treeBuilder.appropriatePlaceForInsertingNode()
         // Step 10:
         treeBuilder.pushElement(template)
-        // Steps 11-12: Helium has no parser sanitizer configuration, so sanitizerAction stays "Keep". For the same
+        // Step 11: N/A. Helium parses the whole input at once, so nothing can ask the fragment parser to abort.
+        // Steps 12-13: Helium has no parser sanitizer configuration, so sanitizerAction stays "Keep". For the same
         // reason the alreadySanitized argument, true in every insertion below, makes no difference and is left out.
 
-        // Step 13 "Keep":
+        // Step 14 "Keep":
         when {
-            // Step 13 "Keep", 1:
+            // Step 14 "Keep", 1:
             template.getAttribute("shadowrootmode")?.asciiLowercase() in SHADOW_ROOT_MODE_KEYWORDS -> {
-                // Step 13 "Keep", 1.1:
+                // Step 14 "Keep", 1.1:
                 if (!treeBuilder.allowDeclarativeShadowRoots ||
                     hostIsRoot ||
                     treeBuilder.insertionTargetRedirectionMap.containsKey(declarativeShadowHostElement)
@@ -205,24 +206,24 @@ internal object InHead : InsertionMode {
                     treeBuilder.insertElementAtAdjustedInsertionLocation(template, insertionLocation)
                     return transition
                 }
-                // Steps 13 "Keep", 1.2-1.9: These attach a declarative shadow root, which Helium's tree doesn't
+                // Steps 14 "Keep", 1.2-1.9: These attach a declarative shadow root, which Helium's tree doesn't
                 // support. None of Helium's parsing entry points allow declarative shadow roots, so step 1.1
                 // always returns.
                 error("Declarative shadow roots are never allowed, so step 1.1 always inserts the template")
             }
 
-            // Step 13 "Keep", 2:
+            // Step 14 "Keep", 2:
             template.hasAttribute("for") -> {
-                // Step 13 "Keep", 2.1:
+                // Step 14 "Keep", 2.1:
                 var scope = treeBuilder.adjustedInsertionLocation(insertionLocation).targetParent
-                // Step 13 "Keep", 2.2: N/A. Without scripts, the reference child is still in the scope.
-                // Step 13 "Keep", 2.3: The parser only inserts into the body element while it is open.
+                // Step 14 "Keep", 2.2: N/A. Without scripts, the reference child is still in the scope.
+                // Step 14 "Keep", 2.3: The parser only inserts into the body element while it is open.
                 if (isBodyElementOfItsNodeDocument(scope)) {
                     scope = checkNotNull(scope.parent) { "The body element of its node document has a parent" }
                 }
-                // Step 13 "Keep", 2.4:
+                // Step 14 "Keep", 2.4:
                 val success = ContentPatching.prepareContentPatching(scope, template, treeBuilder)
-                // Step 13 "Keep", 2.5:
+                // Step 14 "Keep", 2.5:
                 if (!success) {
                     treeBuilder.insertElementAtAdjustedInsertionLocation(template, insertionLocation)
                 } else if (template.templateContentNamespace != Namespaces.HTML) {
@@ -234,7 +235,7 @@ internal object InHead : InsertionMode {
                 }
             }
 
-            // Step 13 "Keep", 3:
+            // Step 14 "Keep", 3:
             else -> treeBuilder.insertElementAtAdjustedInsertionLocation(template, insertionLocation)
         }
         return transition

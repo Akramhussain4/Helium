@@ -44,7 +44,6 @@ import com.theakram.helium.treebuilder.modes.Initial
  */
 internal class TreeBuilder(
     private val onSwitchTokenizerState: (TokenizerStateType) -> Unit,
-    /** Spec: https://html.spec.whatwg.org/multipage/parsing.html#scripting-mode */
     internal val scriptingMode: ScriptingMode = ScriptingMode.NORMAL,
     // Called with the error's code, or null for a parse error the spec gives no dedicated code
     private val onParseError: (code: String?) -> Unit = {},
@@ -99,10 +98,10 @@ internal class TreeBuilder(
     internal val isFragmentCase: Boolean get() = contextElement != null
 
     /**
-     * "The start tag token of context": the start tag token the fragment parsing algorithm creates, whose name is
-     * the context element's local name and whose attributes are its attributes.
+     * "The start tag token of contextElement": the start tag token that initializing a fragment parser creates, whose
+     * name is the context element's local name and whose attributes are its attributes.
      *
-     * Spec: https://html.spec.whatwg.org/multipage/parsing.html#html-fragment-parsing-algorithm
+     * Spec: https://html.spec.whatwg.org/multipage/parsing.html#initialize-an-html-fragment-parser
      */
     internal var contextElementStartTag: Token.StartTag? = null
 
@@ -229,9 +228,10 @@ internal class TreeBuilder(
                 }
 
                 is InsertionModeTransition.StopParsing -> {
-                    // The end (https://html.spec.whatwg.org/multipage/parsing.html#stop-parsing), step 4: "Pop all the
-                    // nodes off the stack of open elements." Its other steps are about speculative parsing, the
-                    // insertion point, document readiness, scripts and events, which Helium doesn't have.
+                    // The end (https://html.spec.whatwg.org/multipage/parsing.html#stop-parsing), step 5: "Repeatedly
+                    // pop the current node off the stack of open elements until it is empty." Its other steps are about
+                    // speculative parsing, streaming, the insertion point, document readiness, scripts and events,
+                    // which Helium doesn't have.
                     while (stack.size > 0) {
                         popCurrentElement()
                     }
@@ -254,8 +254,7 @@ internal class TreeBuilder(
                 (isMathMLTextIntegrationPoint && token is Token.StartTag &&
                         token.name != "mglyph" && token.name != "malignmark") ||
                 (isMathMLTextIntegrationPoint && token is Token.Character) ||
-                (node.namespace == Namespaces.MATHML && node.localName == "annotation-xml" &&
-                        token is Token.StartTag && token.name == "svg") ||
+                (IntegrationPoints.isMathMLAnnotationXml(node) && token is Token.StartTag && token.name == "svg") ||
                 (isHTMLIntegrationPoint && token is Token.StartTag) ||
                 (isHTMLIntegrationPoint && token is Token.Character) ||
                 token is Token.EOF
@@ -272,18 +271,19 @@ internal class TreeBuilder(
         namespace: String? = Namespaces.HTML,
         attributes: List<Attribute> = emptyList()
     ): TreeNode {
-        // Step 1:
+        // Step 1: N/A. There is no pending text, since NodeInsertion inserts characters at once.
+        // Step 2:
         val element = createElementForToken(
             tagName,
             namespace,
             attributes,
             intendedParent = appropriatePlaceForInsertingNode().targetParent
         )
-        // Step 2:
-        insertElementAtAdjustedInsertionLocation(element)
         // Step 3:
-        stack.push(element)
+        insertElementAtAdjustedInsertionLocation(element)
         // Step 4:
+        stack.push(element)
+        // Step 5:
         return element
     }
 

@@ -113,7 +113,7 @@ internal class NodeInsertion(
         val redirection = insertionTargetRedirectionMap[location.targetParent] ?: return location
         // Step 4:
         check(location.referenceChild == null) { "A redirected insertion location must not have a reference child" }
-        // Step 5:
+        // Steps 5 and 7. Step 6 is N/A: Helium has no streaming parsers, so there are no invalid reference child steps.
         return redirection
     }
 
@@ -131,26 +131,32 @@ internal class NodeInsertion(
             return
         }
         // Step 3: Helium has no parser sanitizer configuration, so there is nothing to sanitize
-        // Step 4: An assertion that ensuring pre-insert validity doesn't throw. insertBefore below checks it.
-        // Steps 5 and 7: Helium has no custom elements, so there are no custom element reactions to queue or invoke
-        // Step 6:
+        // Step 4: N/A. Nothing asks the parser to abort, and without scripts the reference child is still in the target
+        // parent.
+        // Step 5: An assertion that ensuring pre-insert validity doesn't throw. insertBefore below checks it.
+        // Steps 6 and 8: Helium has no custom elements, so there are no custom element reactions to queue or invoke
+        // Step 7:
         targetParent.insertBefore(element, referenceChild)
     }
 
     /**
-     * Spec: https://html.spec.whatwg.org/multipage/parsing.html#insert-a-character
+     * The spec collects characters as pending text and inserts them together later. Helium inserts them at once, which
+     * gives the same tree without scripts.
+     *
+     * Spec: https://html.spec.whatwg.org/multipage/parsing.html#insert-a-character and
+     * https://html.spec.whatwg.org/multipage/parsing.html#flush-pending-text
      */
     fun insertCharacter(codePoint: Int) {
-        // Step 1: The data is the one character passed in, codePoint
-        // Step 2:
+        // Steps 1-2: The data is the one character passed in, codePoint
+        // Steps 3 and 5:
         val (targetParent, referenceChild) = adjustedInsertionLocation()
-        // Step 3:
+        // Step 6:
         if (targetParent.type == NodeType.DOCUMENT) {
             return
         }
-        // Step 4:
+        // Flush pending text, step 5:
         val previousSibling = if (referenceChild != null) referenceChild.previousSibling else targetParent.lastChild
-        // Step 5:
+        // Flush pending text, step 6:
         if (previousSibling?.type == NodeType.TEXT) {
             if (!previousSibling.isAppendingData) {
                 textNodesAppendedTo += previousSibling
@@ -170,17 +176,17 @@ internal class NodeInsertion(
      * Spec: https://html.spec.whatwg.org/multipage/parsing.html#insert-a-character
      */
     fun insertCharacters(input: String, start: Int, end: Int) {
-        // Step 1: A substring can keep all of the input in memory on JS, and toCharArray copies all of it on Wasm
+        // Steps 1-2: A substring can keep all of the input in memory on JS, and toCharArray copies all of it on Wasm
         val data = CharArray(end - start) { input[start + it] }.concatToString()
-        // Step 2:
+        // Steps 3 and 5:
         val (targetParent, referenceChild) = adjustedInsertionLocation()
-        // Step 3:
+        // Step 6:
         if (targetParent.type == NodeType.DOCUMENT) {
             return
         }
-        // Step 4:
+        // Flush pending text, step 5:
         val previousSibling = if (referenceChild != null) referenceChild.previousSibling else targetParent.lastChild
-        // Step 5:
+        // Flush pending text, step 6:
         if (previousSibling?.type == NodeType.TEXT) {
             if (!previousSibling.isAppendingData) {
                 textNodesAppendedTo += previousSibling
@@ -204,7 +210,7 @@ internal class NodeInsertion(
     fun insertComment(data: String, insertionLocation: InsertionLocation? = null) {
         // Step 3:
         val (targetParent, referenceChild) = adjustedInsertionLocation(insertionLocation)
-        // Steps 4-5:
+        // Steps 5-6:
         targetParent.insertBefore(TreeNode.createComment(data), referenceChild)
     }
 
@@ -218,7 +224,7 @@ internal class NodeInsertion(
     ): TreeNode {
         // Step 4:
         val (targetParent, referenceChild) = adjustedInsertionLocation(insertionLocation)
-        // Steps 5-6:
+        // Steps 6-7:
         val processingInstruction = TreeNode.createProcessingInstruction(target, data)
         targetParent.insertBefore(processingInstruction, referenceChild)
         return processingInstruction

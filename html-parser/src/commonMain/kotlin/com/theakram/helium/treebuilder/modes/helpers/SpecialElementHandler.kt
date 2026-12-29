@@ -71,7 +71,7 @@ internal object SpecialElementHandler {
         return InHeadHelpers.followGenericRawTextElementParsingAlgorithm(token, treeBuilder)
     }
 
-    /** A start tag whose tag name is "noembed", or "noscript" if scripting mode is not Disabled. */
+    /** A start tag whose tag name is "noembed", or "noscript" if parser scripting disabled is false. */
     fun handleNoembedNoscriptStartTag(treeBuilder: TreeBuilder, token: Token.StartTag): InsertionModeTransition =
         InHeadHelpers.followGenericRawTextElementParsingAlgorithm(token, treeBuilder)
 
