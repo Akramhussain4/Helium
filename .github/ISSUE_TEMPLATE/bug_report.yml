@@ -28,6 +28,6 @@ body:
     id: version
     attributes:
       label: Helium version and platform
-      placeholder: 0.1.0, JVM 21
+      placeholder: 0.2.0, JVM 21
     validations:
       required: true
