@@ -16,7 +16,7 @@ An HTML parser for Kotlin Multiplatform. It reads HTML the way browsers do. It h
 ## Install
 
 ```kotlin
-implementation("com.theakram:helium:0.1.0")
+implementation("com.theakram:helium:0.2.0")
 ```
 
 Works on Android, JVM (Java 11+), iOS, macOS, tvOS, watchOS, Linux, Windows, JavaScript and WebAssembly.

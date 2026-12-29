@@ -76,7 +76,7 @@ passes. Run `scripts/compare-parsers/run.sh` to measure it yourself.
 
 | Parser                | All 1,931 tests | Without processing instructions (1,800) |
 |-----------------------|-----------------|------------------------------------------|
-| Helium 0.1.0          | 1,931 (100%)    | 1,800 (100%)                             |
+| Helium 0.2.0          | 1,931 (100%)    | 1,800 (100%)                             |
 | jsoup 1.24.1          | 1,904 (98.6%)   | 1,773 (98.5%)                            |
 | Validator.nu 26.12.22 | 1,836 (95.1%)   | 1,792 (99.6%)                            |
 | Ksoup 0.2.6           | 1,524 (78.9%)   | 1,480 (82.2%)                            |

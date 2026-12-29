@@ -10,7 +10,7 @@
 - **Use one scripting setting.** If you parse with `HTMLParser(scriptingEnabled = false)`, also pass
   `scriptingEnabled = false` to `innerHtml` and `outerHtml`. Otherwise text inside `<noscript>` can turn into real tags.
 
-The next release adds limits. The parser throws an exception when the input goes over one.
+You can set limits since 0.2.0. The parser throws an exception when the input goes over one.
 
 ```kotlin
 val parser = HTMLParser(ParserLimits(maxInputLength = 100_000, maxDepth = 100, maxNodes = 200_000))
