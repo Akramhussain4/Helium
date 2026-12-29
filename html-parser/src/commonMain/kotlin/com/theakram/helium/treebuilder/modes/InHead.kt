@@ -220,7 +220,9 @@ internal object InHead : InsertionMode {
                     scope = checkNotNull(scope.parent) { "The body element of its node document has a parent" }
                 }
                 // Step 13 "Keep", 2.4:
-                val success = ContentPatching.prepareContentPatching(scope, template, treeBuilder.contextElement)
+                val success = ContentPatching.prepareContentPatching(
+                    scope, template, treeBuilder.contextElement, treeBuilder.contentMarkers
+                )
                 // Step 13 "Keep", 2.5:
                 if (!success) {
                     treeBuilder.insertElementAtAdjustedInsertionLocation(template, insertionLocation)

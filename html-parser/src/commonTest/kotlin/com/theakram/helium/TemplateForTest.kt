@@ -171,4 +171,84 @@ internal class TemplateForTest {
         val fragment = HTMLParser().parseFragment(template, TreeNode.createElement("mi", Namespaces.MATHML))
         assertEquals("<template>x</template>", fragment.innerHtml())
     }
+
+    @Test
+    fun `the first of several markers with the same name is patched`() {
+        val markers = "<p><i><?marker name='a'></i></p><b><?start name='a'>old</b><?marker name='a'>"
+        val patches = "<template for=a>1</template><template for=a>2</template><template for=a>3</template>"
+
+        assertEquals("<p><i>1</i></p><b>2</b>3", body("<body>$markers$patches").innerHtml())
+        // Many nodes before them change how the first one is found
+        val lines = "<br>".repeat(100)
+        assertEquals("$lines<p><i>1</i></p><b>2</b>3", body("<body>$lines$markers$patches").innerHtml())
+    }
+
+    @Test
+    fun `only markers in the scope are patched`() {
+        val lines = "<br>".repeat(100)
+        val outside = "<p><?marker name='a'></p>"
+
+        val body = body("<body>$outside$outside<div>$lines<template for=a>x</template></div>")
+        assertEquals("$outside$outside<div>$lines<template for=\"a\">x</template></div>", body.innerMarkup())
+
+        val inside = "<p><?marker name='a'></p>"
+        val patched = body("<body>$outside$outside<div>$lines$inside<template for=a>x</template></div>")
+        assertEquals("$outside$outside<div>$lines<p>x</p></div>", patched.innerMarkup())
+    }
+
+    @Test
+    fun `a marker that a patch adds can be patched`() {
+        val chained = "<template for=a>x<?marker name='a'></template>".repeat(3)
+
+        val body = body("<div><?marker name='a'></div>$chained<template for=a>!</template>")
+        assertEquals("<div>xxx!</div>", body.innerHtml())
+    }
+
+    @Test
+    fun `a marker that a patch removes is not patched again`() {
+        val html = "<div><?start name='a'><?marker name='b'><i><?marker name='c'></i><?end></div>" +
+            "<template for=a>x</template>"
+        val unmatched = "<template for=\"b\">y</template><template for=\"c\">z</template>"
+
+        assertEquals("<div>x</div>$unmatched", body(html + unmatched).innerHtml())
+    }
+
+    @Test
+    fun `a marker that misnested end tags move is patched where it is now`() {
+        // The b end tag moves the p element out of the b element, and what is in it into a new b element
+        val body = body("<div><b>1<p>2<?marker name='a'></b><template for=a>x</template></p></div>")
+        assertEquals("<div><b>1</b><p><b>2x</b></p></div>", body.innerHtml())
+    }
+
+    @Test
+    fun `a foster parented marker comes before one in the table`() {
+        // The parser creates the marker in the td element first
+        val lines = "<br>".repeat(100)
+        val table = "<table><tr><td><?marker name='a'></td></tr><b><?marker name='a'></b></table>"
+        val body = body("<body>$lines$table<template for=a>1</template><template for=a>2</template>")
+
+        assertEquals("$lines<b>1</b><table><tbody><tr><td>2</td></tr></tbody></table>", body.innerHtml())
+    }
+
+    @Test
+    fun `only a marker or start processing instruction starts a patch`() {
+        val body = body("<div><?end name='a'><?other name='a'><?marker name='a'></div><template for=a>x</template>")
+
+        assertEquals("<div><?end name='a'><?other name='a'>x</div>", body.innerMarkup())
+    }
+
+    @Test
+    fun `a marker copied into selectedcontent is patched`() {
+        val select = "<select><button><selectedcontent></selectedcontent></button>" +
+            "<option>1<b><?marker name='a'></b></option><option selected>2<i><?marker name='a'></i></option></select>"
+        // The second option replaced the copy of the first one
+        assertEquals(
+            "<select><button><selectedcontent>2<i>x</i></selectedcontent></button>" +
+                "<option>1<b>y</b></option><option selected=\"\">2<i><?marker name='a'></i></option></select>",
+            body("<body>$select<template for=a>x</template><template for=a>y</template>").innerMarkup()
+        )
+    }
+
+    // Serializing a processing instruction ends it with ?>, whatever the input had
+    private fun TreeNode.innerMarkup() = innerHtml().replace("?>", ">")
 }
