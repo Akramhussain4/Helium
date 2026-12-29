@@ -63,7 +63,7 @@ internal object FragmentParser {
         }
 
         // Steps 2-3:
-        val context = checkNotNull(if (target.type == NodeType.ELEMENT) target else target.host) {
+        val context = requireNotNull(if (target.type == NodeType.ELEMENT) target else target.host) {
             "The target must be an element or a document fragment with a host"
         }
 

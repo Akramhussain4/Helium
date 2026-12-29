@@ -32,6 +32,7 @@ import com.theakram.helium.tree.QuirksMode
 import com.theakram.helium.tree.TreeNode
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 internal class FragmentParserTest {
 
@@ -184,5 +185,22 @@ internal class FragmentParserTest {
             Namespaces.MATHML,
             parse(Attribute(Namespaces.XLINK, "xlink", "encoding", "text/html")).children.single().namespace
         )
+    }
+
+    @Test
+    fun `a target that is not an element or template contents is rejected`() {
+        val parser = HTMLParser()
+        val targets = listOf(
+            parser.parse("<p>text"),
+            TreeNode.createText("text"),
+            TreeNode.createComment("comment"),
+            TreeNode.createDocumentFragment()
+        )
+
+        for (target in targets) {
+            assertFailsWith<IllegalArgumentException>("$target") { parser.parseFragment("<b>x</b>", target) }
+        }
+        // The parser can still be used
+        assertEquals("<b>x</b>", parser.parseFragment("<b>x</b>", TreeNode.createElement("p")).innerHtml())
     }
 }
