@@ -47,7 +47,7 @@ internal class NodeInsertion(
      */
     val insertionTargetRedirectionMap: MutableMap<TreeNode, InsertionLocation> = mutableMapOf()
 
-    /** The text nodes that [insertCharacter] has appended to and that still hold their data in a builder. */
+    /** The text nodes that characters were appended to and that still hold their data in a builder. */
     private val textNodesAppendedTo = mutableListOf<TreeNode>()
 
     /**
@@ -163,7 +163,36 @@ internal class NodeInsertion(
         }
     }
 
-    /** Turns the data of every text node that [insertCharacter] appended to into a string, once parsing has stopped. */
+    /**
+     * Inserts the characters of [input] from [start] to [end], as [insertCharacter] does for each one: inserting a
+     * character doesn't change where the next one goes.
+     *
+     * Spec: https://html.spec.whatwg.org/multipage/parsing.html#insert-a-character
+     */
+    fun insertCharacters(input: String, start: Int, end: Int) {
+        // Step 1: A substring can keep all of the input in memory on JS, and toCharArray copies all of it on Wasm
+        val data = CharArray(end - start) { input[start + it] }.concatToString()
+        // Step 2:
+        val (targetParent, referenceChild) = adjustedInsertionLocation()
+        // Step 3:
+        if (targetParent.type == NodeType.DOCUMENT) {
+            return
+        }
+        // Step 4:
+        val previousSibling = if (referenceChild != null) referenceChild.previousSibling else targetParent.lastChild
+        // Step 5:
+        if (previousSibling?.type == NodeType.TEXT) {
+            if (!previousSibling.isAppendingData) {
+                textNodesAppendedTo += previousSibling
+            }
+            previousSibling.appendData(data, 0, data.length)
+        } else {
+            countNode()
+            targetParent.insertBefore(TreeNode.createText(data), referenceChild)
+        }
+    }
+
+    /** Turns the data of every text node that characters were appended to into a string, once parsing has stopped. */
     fun finishAppendingText() {
         textNodesAppendedTo.forEach { it.finishAppendingData() }
         textNodesAppendedTo.clear()

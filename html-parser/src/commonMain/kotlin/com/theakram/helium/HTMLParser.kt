@@ -59,7 +59,8 @@ public class HTMLParser @JvmOverloads constructor(
     private val tokenizer = Tokenizer(
         onTokenEmitted = ::processToken,
         onParseError = ::handleParseError,
-        hasForeignAdjustedCurrentNode = ::hasForeignAdjustedCurrentNode
+        hasForeignAdjustedCurrentNode = ::hasForeignAdjustedCurrentNode,
+        onCharacterRun = ::processCharacterRun
     )
     private val treeBuilder = TreeBuilder(
         onSwitchTokenizerState = ::switchTokenizerState,
@@ -145,6 +146,9 @@ public class HTMLParser @JvmOverloads constructor(
     private fun processToken(token: Token) {
         treeBuilder.process(token)
     }
+
+    private fun processCharacterRun(input: String, start: Int, end: Int): Boolean =
+        treeBuilder.processCharacterRun(input, start, end)
 
     private fun hasForeignAdjustedCurrentNode(): Boolean = treeBuilder.hasForeignAdjustedCurrentNode()
 

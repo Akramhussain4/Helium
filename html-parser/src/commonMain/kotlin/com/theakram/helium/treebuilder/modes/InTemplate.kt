@@ -47,6 +47,9 @@ internal object InTemplate : InsertionMode {
 
     private val CELL_START_TAGS = setOf("td", "th")
 
+    override fun processCharacterRun(input: String, start: Int, end: Int, treeBuilder: TreeBuilder): Boolean =
+        InBody.processCharacterRun(input, start, end, treeBuilder)
+
     override fun process(token: Token, treeBuilder: TreeBuilder): InsertionModeTransition {
         return when (token) {
             is Token.Character,

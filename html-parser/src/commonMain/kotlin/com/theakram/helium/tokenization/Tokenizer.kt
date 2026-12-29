@@ -50,7 +50,9 @@ internal class Tokenizer(
     private val onTokenEmitted: (Token) -> Unit,
     private val onParseError: (String, Int) -> Unit,
     // Whether the tree builder's adjusted current node is an SVG or MathML element, where <![CDATA[ is allowed
-    private val hasForeignAdjustedCurrentNode: () -> Boolean = { false }
+    private val hasForeignAdjustedCurrentNode: () -> Boolean = { false },
+    // Processes the characters from start to end of the input at once, or returns false to get a token for each
+    private val onCharacterRun: (input: String, start: Int, end: Int) -> Boolean = { _, _, _ -> false }
 ) {
     var currentPosition = 0
     lateinit var htmlBuffer: String
@@ -162,8 +164,9 @@ internal class Tokenizer(
 
     /**
      * Consumes the run of [ordinary] characters after the current input character and emits each one as a character
-     * token, as the current state would one character at a time. Tree construction only switches the tokenizer to
-     * another state for a start tag, so the state stays the same during the run.
+     * token, as the current state would one character at a time. Tree construction can process the rest of the run at
+     * once instead, if that gives the same result. Tree construction only switches the tokenizer to another state for a
+     * start tag, so the state stays the same during the run.
      */
     fun emitRun(ordinary: OrdinaryCharacters) {
         val start = currentPosition + currentCharacterLength
@@ -174,6 +177,10 @@ internal class Tokenizer(
         for (position in start until end) {
             // Tree construction reports its errors at the current position
             currentPosition = position
+            if (onCharacterRun(htmlBuffer, position, end)) {
+                currentPosition = end - 1
+                return
+            }
             onTokenEmitted(Token.Character(htmlBuffer[position].code))
         }
     }

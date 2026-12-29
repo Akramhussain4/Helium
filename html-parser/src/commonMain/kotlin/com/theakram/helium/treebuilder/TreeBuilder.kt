@@ -179,6 +179,14 @@ internal class TreeBuilder(
         selfClosingFlagAcknowledged = true
     }
 
+    /**
+     * Processes the characters of [input] from [start] to [end] as [process] would a character token for each, or does
+     * nothing and returns false if they have to be processed one at a time.
+     */
+    internal fun processCharacterRun(input: String, start: Int, end: Int): Boolean =
+        !ignoreNextLineFeed && !hasForeignAdjustedCurrentNode() &&
+                insertionMode.processCharacterRun(input, start, end, this)
+
     internal fun process(token: Token) {
         if (ignoreNextLineFeed) {
             ignoreNextLineFeed = false
@@ -498,6 +506,10 @@ internal class TreeBuilder(
 
     internal fun insertCharacter(codePoint: Int) {
         nodeInsertion.insertCharacter(codePoint)
+    }
+
+    internal fun insertCharacters(input: String, start: Int, end: Int) {
+        nodeInsertion.insertCharacters(input, start, end)
     }
 
     internal fun reset() {
