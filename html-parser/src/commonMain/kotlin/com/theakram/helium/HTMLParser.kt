@@ -34,6 +34,8 @@ import com.theakram.helium.treebuilder.TokenizerStateType
 import com.theakram.helium.treebuilder.TreeBuilder
 import kotlin.jvm.JvmOverloads
 
+private const val BYTE_ORDER_MARK = "\uFEFF"
+
 /**
  * Parses HTML documents following the WHATWG HTML parsing algorithm.
  *
@@ -87,6 +89,8 @@ public class HTMLParser @JvmOverloads constructor(
      * Like a browser, the parser recovers from malformed markup instead of rejecting it, recording a
      * [ParseError] in [errors] for each parse error.
      *
+     * A byte order mark (`\uFEFF`) at the start of [html] is ignored.
+     *
      * @throws ParserLimitExceededException if [html] exceeds one of the parser's limits, which it doesn't have by
      * default. The parser can still be used afterwards.
      */
@@ -96,7 +100,8 @@ public class HTMLParser @JvmOverloads constructor(
         treeBuilder.reset()
         checkLength(html)
         try {
-            tokenizer.tokenize(html)
+            // Browsers remove it when they decode a page, before the tokenizer sees it
+            tokenizer.tokenize(html.removePrefix(BYTE_ORDER_MARK))
             treeBuilder.finishParsing(document)
         } catch (e: ParserLimitExceededException) {
             // Frees the tree so far, which can be large
@@ -111,7 +116,8 @@ public class HTMLParser @JvmOverloads constructor(
      * fragment holding the resulting nodes. The target decides how the markup is read: `<td>` is only allowed in a
      * table row, for example, and content of an `<svg>` target is SVG.
      *
-     * [target] is an element, or a template's contents, and is not modified.
+     * [target] is an element, or a template's contents, and is not modified. Unlike in [parse], a byte order mark at the
+     * start of [html] is text.
      *
      * @throws ParserLimitExceededException if [html] exceeds one of the parser's limits, which it doesn't have by
      * default. The parser can still be used afterwards.
