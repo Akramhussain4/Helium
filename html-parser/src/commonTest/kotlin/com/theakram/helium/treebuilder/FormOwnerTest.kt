@@ -418,7 +418,7 @@ internal class FormOwnerTest {
 
     @Test
     fun `many elements with an ID that a form attribute names are added in linear time`() {
-        // The br elements make it slow to compare two p elements, which only needs doing once for each
+        // The br elements put the p elements far into the list of children
         val body = body("<input form=x>" + "<br>".repeat(4000) + "<p id=x>".repeat(4000))
 
         assertNull(body.first("input").formOwner)
@@ -486,6 +486,21 @@ internal class FormOwnerTest {
         // Each b end tag moves all the i elements several times
         val formatting = (0 until 90).joinToString("") { "<b a$it>" }
         val body = body("<input form=x>$formatting<p>" + "<i id=x></i>".repeat(5000) + "</b>".repeat(90))
+
+        assertNull(body.first("input").formOwner)
+    }
+
+    @Test
+    fun `elements with many IDs that form attributes name are moved in a long list in linear time`() {
+        // Each b end tag moves the div element with all the p elements, which are between others with the same IDs
+        fun each(markup: (String) -> String) = (0 until 2_400).joinToString("") { markup(it.toString(36)) }
+        val named = each { "<p id=$it>" }
+        val moves = (0 until 88).joinToString("") { "<b a$it>" } + "<div>$named" + "</b>".repeat(88)
+        val lines = "<p>".repeat(40_000)
+        val body = body(
+            "<body>" + each { "<input form=$it>" } + named + "$lines</p><?start name='m'><?end>" +
+                "$named$lines</p><template for=m>$moves"
+        )
 
         assertNull(body.first("input").formOwner)
     }
