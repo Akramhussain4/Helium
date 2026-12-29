@@ -113,6 +113,7 @@ public class HTMLParser @JvmOverloads constructor(
      *
      * [target] is an element, or a template's contents, and is not modified.
      *
+     * @throws IllegalArgumentException if [target] is any other node
      * @throws ParserLimitExceededException if [html] exceeds one of the parser's limits, which it doesn't have by
      * default. The parser can still be used afterwards.
      */
