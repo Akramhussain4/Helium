@@ -169,8 +169,9 @@ internal object InHead : InsertionMode {
         // Step 3:
         treeBuilder.setFramesetNotOk()
         // Step 4: The switch to "in template" takes effect when the dispatcher applies the returned transition. This is
-        // equivalent: every path below returns this transition, and neither the steps below nor "after head" removing
-        // the head element once it has processed this token using these rules read the insertion mode.
+        // equivalent: every path below returns a transition, which is this one unless the last step changes the mode
+        // again, and neither the steps below nor "after head" removing the head element once it has processed this token
+        // using these rules read the insertion mode.
         val transition = switchTo(InTemplate)
         // Step 5:
         treeBuilder.pushTemplateInsertionMode(InTemplate)
@@ -220,12 +221,16 @@ internal object InHead : InsertionMode {
                     scope = checkNotNull(scope.parent) { "The body element of its node document has a parent" }
                 }
                 // Step 13 "Keep", 2.4:
-                val success = ContentPatching.prepareContentPatching(
-                    scope, template, treeBuilder.contextElement, treeBuilder.contentMarkers
-                )
+                val success = ContentPatching.prepareContentPatching(scope, template, treeBuilder)
                 // Step 13 "Keep", 2.5:
                 if (!success) {
                     treeBuilder.insertElementAtAdjustedInsertionLocation(template, insertionLocation)
+                } else if (template.templateContentNamespace != Namespaces.HTML) {
+                    // Step 14 "Keep", 2.6: The template is the current node, and with the HTML namespace the mode stays
+                    // "in template".
+                    treeBuilder.popTemplateInsertionMode()
+                    treeBuilder.pushTemplateInsertionMode(InBody)
+                    return switchTo(InBody)
                 }
             }
 

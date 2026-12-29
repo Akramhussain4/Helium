@@ -67,6 +67,20 @@ internal class SlowInputTest {
         assertErrorCount(COUNT + 1, "<template><svg>" + "<g>".repeat(COUNT) + "</x>".repeat(COUNT))
 
     @Test
+    fun `tags that are ignored in SVG template contents are ignored in linear time`() =
+        assertErrorCount(
+            COUNT + 1,
+            "<svg><?marker name='a'></svg><template for=a>" + "<g>".repeat(COUNT) + "<p>".repeat(COUNT)
+        )
+
+    @Test
+    fun `tags that are ignored in MathML template contents are ignored in linear time`() =
+        assertErrorCount(
+            COUNT + 1,
+            "<math><?marker name='a'></math><template for=a>" + "<annotation-xml>".repeat(COUNT) + "<p>".repeat(COUNT)
+        )
+
+    @Test
     fun `selectedcontent elements that each update all of them copy an option only once each`() =
         // 500 copies of 2,500 elements. Copying them again each time would make over 300 million elements.
         assertErrorCount(

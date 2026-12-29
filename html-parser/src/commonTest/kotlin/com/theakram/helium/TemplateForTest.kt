@@ -251,4 +251,153 @@ internal class TemplateForTest {
 
     // Serializing a processing instruction ends it with ?>, whatever the input had
     private fun TreeNode.innerMarkup() = innerHtml().replace("?>", ">")
+
+    /** The children as markup, with s: before the names of SVG elements and m: before those of MathML elements. */
+    private fun TreeNode.contents(): String = children.joinToString("") { child ->
+        val prefix = when (child.namespace) {
+            Namespaces.SVG -> "s:"
+            Namespaces.MATHML -> "m:"
+            else -> ""
+        }
+        val attributes = child.attributes.joinToString("") { " ${it.name}=${it.value}" }
+        when (child.type) {
+            NodeType.TEXT -> child.data!!
+            NodeType.ELEMENT -> "<$prefix${child.localName}$attributes>${child.contents()}</>"
+            else -> "<!${child.data}>"
+        }
+    }
+
+    /** Patches [html] into an empty [target], a start tag without its brackets, in the element [root]. */
+    private fun patch(root: String, target: String, html: String): String {
+        val name = target.substringBefore(' ')
+        val body = body("<$root><$target><?marker name='m'></$name></$root><template for=m>$html</template><hr>")
+        assertEquals(listOf(root, "hr"), body.children.map { it.localName }, html)
+        return body.children[0].children.single().contents()
+    }
+
+    // The SVG and MathML cases of web-platform-tests' template-for-namespace.html
+    @Test
+    fun `contents that patch an SVG element are parsed as SVG`() {
+        val cases = mapOf(
+            "<circle r=1 /><g>x</g>" to "<s:circle r=1></><s:g>x</>",
+            "<lineargradient viewbox=1></lineargradient>" to "<s:linearGradient viewBox=1></>",
+            "<a xlink:href=#x></a>" to "<s:a xlink:href=#x></>",
+            "<![CDATA[<raw>&text</raw>]]>" to "<raw>&text</raw>",
+            "long text &amp; more\u0000" to "long text & more\uFFFD",
+            "<!--c-->" to "<!c>",
+            "<foreignObject><td>x</td><b>y</b></foreignObject>" to "<s:foreignObject>x<b>y</></>",
+            "<style><g></g></style>" to "<s:style><s:g></></>",
+            "<template><g></g></template>x" to "<s:template><s:g></></>x",
+            "<svg></svg><math></math>" to "<s:svg></><s:math></>",
+            // What is left open ends at the end of the template
+            "<g><circle>" to "<s:g><s:circle></></>",
+            "</g></span><g></svg><circle /></g>" to "<s:g><s:circle></></>"
+        )
+        for ((html, expected) in cases) {
+            assertEquals(expected, patch("svg", "g", html), html)
+        }
+    }
+
+    @Test
+    fun `contents that patch a MathML element are parsed as MathML`() {
+        val cases = mapOf(
+            "<msup><mi>x</mi><mn>2</mn></msup>" to "<m:msup><m:mi>x</><m:mn>2</></>",
+            "<![CDATA[a<b]]>" to "a<b",
+            "<mi definitionurl=q>a<b>c</b></mi>d" to "<m:mi definitionURL=q>a<b>c</></>d",
+            "<annotation-xml><svg><g></g></svg></annotation-xml>" to "<m:annotation-xml><s:svg><s:g></></></>",
+            "<mrow></mrow><p>hi</p><mrow></mrow>" to "<m:mrow></>hi<m:mrow></>"
+        )
+        for ((html, expected) in cases) assertEquals(expected, patch("math", "mrow", html), html)
+    }
+
+    @Test
+    fun `tags that end foreign content are ignored in contents that patch an SVG element`() {
+        val cases = mapOf(
+            "<circle/><div>hi</div><circle/>" to "<s:circle></>hi<s:circle></>",
+            "<circle/></p><circle/>" to "<s:circle></><s:circle></>",
+            "<circle/></br><circle/>" to "<s:circle></><s:circle></>",
+            "<g>a<p>b</p>c</g><rect/>" to "<s:g>abc</><s:rect></>",
+            "<font></font><font face=serif></font><circle/>" to "<s:font></><s:circle></>",
+            "<g><font color=red>hi</font><circle/></g>" to "<s:g>hi<s:circle></></>",
+            // They end foreign content up to an integration point
+            "<foreignObject><svg><div>hi</div></svg></foreignObject><circle/>" to
+                "<s:foreignObject><s:svg></><div>hi</></><s:circle></>",
+            // This one is no integration point
+            "<foreignObject></foreignObject><g><div>hi" to "<s:foreignObject></><s:g>hi</>"
+        )
+        for ((html, expected) in cases) assertEquals(expected, patch("svg", "g", html), html)
+        assertEquals(
+            "<m:mi><s:svg></><p>hi</></><m:mrow></>",
+            patch("math", "mrow", "<mi><svg><p>hi</p></svg></mi><mrow></mrow>")
+        )
+        // An annotation-xml element is an HTML integration point only with an encoding
+        assertEquals("<m:annotation-xml>hi</>", patch("math", "mrow", "<annotation-xml><p>hi"))
+        assertEquals(
+            "<m:annotation-xml encoding=text/html><s:svg></><p>hi</></>",
+            patch("math", "mrow", "<annotation-xml encoding=text/html><svg><p>hi")
+        )
+    }
+
+    @Test
+    fun `contents that patch any other element are parsed as HTML`() {
+        for (target in listOf("foreignObject", "desc", "title")) {
+            assertEquals("<a>x</><circle></>", patch("svg", target, "<a>x</a><circle></circle>"), target)
+        }
+        assertEquals("<![CDATA[<b]>]]>", patch("div", "p", "<![CDATA[<b]>]]>"))
+        // The svg element in an HTML patch ends as usual
+        assertEquals("<s:svg></><i>hi</>", patch("div", "p", "<svg><i>hi</i></svg>"))
+        // Template contents are HTML wherever the template element is
+        val desc = body("<svg><desc><template><?marker name='m'><template for=m><circle></circle></template>")
+            .children.single().children.single()
+        assertEquals("<circle></>", desc.findChildElement("template")!!.templateContent!!.contents())
+        // Without a marker, the template stays
+        val unmatched = body("<p></p><template for=m><circle></circle></template>").findChildElement("template")!!
+        assertEquals("<circle></>", unmatched.templateContent!!.contents())
+    }
+
+    @Test
+    fun `contents that patch an SVG element replace a range`() {
+        val body = body(
+            "<svg><?start name='m'><g></g><?end></svg><template for=m><circle/><div>hi</div><circle/></template>"
+        )
+
+        assertEquals("<s:svg><s:circle></>hi<s:circle></></>", body.contents())
+    }
+
+    @Test
+    fun `a patch of an SVG element in a fragment is parsed as SVG`() {
+        val patch = "<?marker name='m'><template for=m><circle></circle><p>x</template>"
+        fun parse(html: String, target: TreeNode) = HTMLParser().parseFragment(html, target).contents()
+
+        val svg = "<svg><?marker name='m'></svg><template for=m><circle/></template>"
+        assertEquals("<s:svg><s:circle></></>", parse(svg, TreeNode.createElement("div")))
+        // Directly in the fragment, the target decides
+        assertEquals("<circle></><p>x</>", parse(patch, TreeNode.createElement("div")))
+        assertEquals("<circle></><p>x</>", parse(patch, TreeNode.createElement("foreignObject", Namespaces.SVG)))
+    }
+
+    @Test
+    fun `the insertion mode is in body again after a table or template in a patch of an SVG element`() {
+        assertEquals(
+            "<s:foreignObject><table></>x</>",
+            patch("svg", "g", "<foreignObject><table></table><td>x</foreignObject>")
+        )
+        assertEquals(
+            "<s:foreignObject><template></>x</>",
+            patch("svg", "g", "<foreignObject><template></template><td>x</foreignObject>")
+        )
+    }
+
+    @Test
+    fun `the insertion mode is restored after a patch of an SVG element`() {
+        val body = body(
+            "<table><caption><svg><?marker name='m'></svg></caption><template for=m><circle/><foreignObject><table><tr>" +
+                "</template><tr><td>x</table>"
+        )
+
+        assertEquals(
+            "<table><caption><s:svg><s:circle></><s:foreignObject><table><tbody><tr></></></></></></><tbody><tr><td>x</></></></>",
+            body.contents()
+        )
+    }
 }
