@@ -28,6 +28,7 @@ import com.theakram.helium.HTMLParser
 import com.theakram.helium.tree.Attribute
 import com.theakram.helium.tree.TreeNode
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 
@@ -205,6 +206,132 @@ internal class FormOwnerTest {
         body.removeChild(form)
 
         assertSame(form, input.formOwner)
+    }
+
+    // From web-platform-tests' form-removal-resets-form-owner.html. The parser puts the form in the table, empty, and
+    // associates the elements in the cell with it, even though the form is not their ancestor.
+    private val formInTable = "<div><table><form><tr><td><input><img><p><select></select></table></form></div><section></section>"
+
+    @Test
+    fun `removing a form resets the elements the parser associated with it`() {
+        val body = body(formInTable)
+        val form = body.first("form")
+        val controls = listOf("input", "img", "select").map { body.first(it) }
+        controls.forEach { assertSame(form, it.formOwner) }
+
+        form.parent!!.removeChild(form)
+        controls.forEach { assertNull(it.formOwner) }
+
+        // Inserting it again doesn't bring the association back
+        body.appendChild(form)
+        controls.forEach { assertNull(it.formOwner) }
+
+        // From now on they are reset like any other when they are inserted
+        controls.forEach { form.appendChild(it) }
+        controls.forEach { assertSame(form, it.formOwner) }
+    }
+
+    @Test
+    fun `an img with a form attribute keeps the form it left the document with`() {
+        // It is not a listed element, so its form attribute doesn't matter
+        val body = body("<div><table><form><tr><td><img form=x></table></form></div>")
+        val form = body.first("form")
+        val img = body.first("img")
+
+        body.removeChild(body.first("div"))
+
+        assertSame(form, img.formOwner)
+    }
+
+    @Test
+    fun `a form only keeps the elements it owns that are not its descendants`() {
+        val body = body("<div><form><img></div><input>")
+        val form = body.first("form")
+        val input = body.first("input")
+        assertEquals(setOf(input), form.elementsOutsideForm!!.elements.toSet())
+
+        body.removeChild(input)
+
+        assertEquals(emptySet(), form.elementsOutsideForm!!.elements.toSet())
+    }
+
+    @Test
+    fun `moving a form resets the elements it leaves behind to their nearest ancestor form`() {
+        val body = body(formInTable)
+        val form = body.first("form")
+        val controls = listOf("input", "img", "select").map { body.first(it) }
+        val outerForm = TreeNode.createElement("form").also { body.appendChild(it) }
+
+        outerForm.appendChild(body.first("table"))
+        controls.forEach { assertSame(form, it.formOwner) }
+
+        body.first("section").appendChild(form)
+        controls.forEach { assertSame(outerForm, it.formOwner) }
+    }
+
+    @Test
+    fun `removing an ancestor of a form resets only the elements that stay in the old tree`() {
+        val body = body("<section><div><form></div><input></section>")
+        val section = body.first("section")
+        val form = body.first("form")
+        val input = body.first("input")
+
+        // The form and the input stay in the same tree
+        body.removeChild(section)
+        assertSame(form, input.formOwner)
+
+        section.removeChild(section.first("div"))
+        assertNull(input.formOwner)
+    }
+
+    @Test
+    fun `removing a subtree with a form deep in it resets the elements the parser associated with it`() {
+        // The div end tag closes the form too, which stays the form element pointer
+        val body = body("<section><div><form></div></section><input>")
+        assertSame(body.first("form"), body.first("input").formOwner)
+
+        body.removeChild(body.first("section"))
+
+        assertNull(body.first("input").formOwner)
+    }
+
+    @Test
+    fun `removing many forms that own elements outside of them stays fast`() {
+        // Going through the whole tree for each form would take 1.6 billion steps
+        val body = body("<section><div><form></div><input></form></section>".repeat(20_000))
+        val inputs = body.descendants().filter { it.localName == "input" }.toList()
+        assertSame(body.first("form"), inputs.first().formOwner)
+
+        for (section in body.children) section.first("div").let { it.removeChild(it.children.single()) }
+
+        assertEquals(0, inputs.count { it.formOwner != null })
+    }
+
+    // From web-platform-tests' form-attribute-tree-mutations.html
+    @Test
+    fun `an element with a form attribute that leaves the document falls back to its ancestor form`() {
+        for (id in listOf("", " id=unrelated")) {
+            val body = body("<div><form$id><input form=missing></form></div>")
+            val input = body.first("input")
+            assertNull(input.formOwner)
+
+            body.removeChild(body.first("div"))
+
+            assertSame(input.parent, input.formOwner)
+        }
+    }
+
+    @Test
+    fun `removing the ancestor of a named form resets elements in both trees`() {
+        val body = body("<div><form id=owner></form><input form=owner></div><select form=owner></select>")
+        val (inside, outside) = body.first("input") to body.first("select")
+        assertSame(body.first("form"), inside.formOwner)
+        assertSame(body.first("form"), outside.formOwner)
+
+        body.removeChild(body.first("div"))
+
+        assertNull(inside.formOwner)
+        assertNull(outside.formOwner)
     }
 
     @Test
