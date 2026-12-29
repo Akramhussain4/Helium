@@ -32,7 +32,8 @@ import kotlin.test.assertEquals
  * Inputs with many tokens that each look for an element on a deep stack of open elements, which the parser must handle
  * in time proportional to their length: most take minutes if a token goes through the whole stack.
  *
- * Each test checks the number of parse errors, since a token that finds another element than it should changes it.
+ * Each test for them checks the number of parse errors, since a token that finds another element than it should changes
+ * it. The last ones are inputs with many templates that each patch other content.
  */
 internal class SlowInputTest {
 
@@ -142,7 +143,44 @@ internal class SlowInputTest {
         assertEquals(List(COUNT) { "a$it" }, root.attributes.map { it.localName })
     }
 
+    @Test
+    fun `templates that each patch a marker far into the tree parse in linear time`() {
+        val markers = (0 until PATCH_COUNT).joinToString("") { "<?marker name='$it'>" }
+        val templates = (0 until PATCH_COUNT).reversed().joinToString("") { "<template for='$it'><br></template>" }
+        assertPatched(PATCH_COUNT, "<body>$markers$templates")
+    }
+
+    @Test
+    fun `templates that each patch a range far into the tree parse in linear time`() {
+        val ranges = (0 until PATCH_COUNT).joinToString("") { "<?start name='$it'><hr><?end>" }
+        val templates = (0 until PATCH_COUNT).reversed().joinToString("") { "<template for='$it'><br></template>" }
+        assertPatched(PATCH_COUNT, "<body>$ranges$templates")
+    }
+
+    @Test
+    fun `templates that patch a marker after many copies in selectedcontent parse in linear time`() {
+        val select = "<select><option>" + "<b></b>".repeat(1_000) + "</option><button>" +
+            "<selectedcontent></selectedcontent>".repeat(100) + "</button></select>"
+        val template = "<template for=m><br><?marker name='m'></template>"
+        assertPatched(COUNT, "<body>$select<?marker name='m'>" + template.repeat(COUNT))
+    }
+
+    @Test
+    fun `templates whose marker can not be patched parse in linear time`() {
+        val html = "<body><math><mi><?start name='m'>" + "<br>".repeat(COUNT) + "</mi></math>" +
+            "<template for=m></template>".repeat(COUNT) + "<br>"
+        assertPatched(1, html)
+    }
+
+    private fun assertPatched(expected: Int, html: String) {
+        val body = HTMLParser().parse(html).findChildElement("html")!!.findChildElement("body")!!
+        assertEquals(expected, body.children.count { it.localName == "br" })
+    }
+
     private companion object {
         const val COUNT = 100_000
+
+        // Fewer, since removing nodes from a long list of children moves the ones after them
+        const val PATCH_COUNT = 20_000
     }
 }

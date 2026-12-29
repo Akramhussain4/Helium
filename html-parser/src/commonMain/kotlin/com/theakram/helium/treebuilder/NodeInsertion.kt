@@ -211,11 +211,17 @@ internal class NodeInsertion(
     /**
      * Spec: https://html.spec.whatwg.org/multipage/parsing.html#insert-a-processing-instruction
      */
-    fun insertProcessingInstruction(target: String, data: String, insertionLocation: InsertionLocation? = null) {
+    fun insertProcessingInstruction(
+        target: String,
+        data: String,
+        insertionLocation: InsertionLocation? = null
+    ): TreeNode {
         // Step 4:
         val (targetParent, referenceChild) = adjustedInsertionLocation(insertionLocation)
         // Steps 5-6:
-        targetParent.insertBefore(TreeNode.createProcessingInstruction(target, data), referenceChild)
+        val processingInstruction = TreeNode.createProcessingInstruction(target, data)
+        targetParent.insertBefore(processingInstruction, referenceChild)
+        return processingInstruction
     }
 
     private companion object {

@@ -253,6 +253,13 @@ public class TreeNode internal constructor(
             stateOfKind = value
         }
 
+    // For a processing instruction that a parser created and that can start a content patch
+    internal var contentMarkers: ContentMarkers?
+        get() = stateOfKind as? ContentMarkers
+        set(value) {
+            stateOfKind = value
+        }
+
     /**
      * Whether this option element is selected. Helium keeps it up to date as the HTML spec says when nodes are
      * inserted and removed and attributes added through TreeNode's methods, as it does [formOwner].
@@ -386,7 +393,7 @@ public class TreeNode internal constructor(
      * Reading siblings can write hints, but a hint is only used if [child] is at that index, so threads that read the
      * same tree at once can't give each other a wrong answer.
      */
-    private fun indexOfChild(child: TreeNode): Int {
+    internal fun indexOfChild(child: TreeNode): Int {
         val siblings = mutableChildren
         val hint = child.indexHint
         if (siblings.getOrNull(hint) === child) return hint
@@ -655,8 +662,10 @@ public class TreeNode internal constructor(
         NodeType.TEXT -> createText(data.orEmpty())
         NodeType.COMMENT -> createComment(data.orEmpty())
         // Without the checks of the create functions: setting data doesn't check it
-        NodeType.PROCESSING_INSTRUCTION ->
+        NodeType.PROCESSING_INSTRUCTION -> {
+            contentMarkers?.copied(this)
             TreeNode(type = NodeType.PROCESSING_INSTRUCTION, localName = localName, data = data.orEmpty())
+        }
         NodeType.CDATA_SECTION -> TreeNode(type = NodeType.CDATA_SECTION, data = data)
         NodeType.DOCUMENT_TYPE -> createDocumentType(localName!!, publicId, systemId)
         NodeType.DOCUMENT -> createDocument(quirksMode ?: QuirksMode.NO_QUIRKS)

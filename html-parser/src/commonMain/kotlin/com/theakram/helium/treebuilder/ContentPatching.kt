@@ -25,8 +25,8 @@
 
 package com.theakram.helium.treebuilder
 
+import com.theakram.helium.tree.ContentMarkers
 import com.theakram.helium.tree.NodeType
-import com.theakram.helium.tree.ProcessingInstructionAttributes
 import com.theakram.helium.tree.TreeNode
 
 /**
@@ -37,21 +37,25 @@ internal object ContentPatching {
 
     /**
      * [fragmentContext] is the parser's fragment context element, or null if it isn't parsing a fragment.
+     * [contentMarkers] are the markers the parser has created.
      *
      * Spec: https://html.spec.whatwg.org/multipage/scripting.html#prepare-content-patching
      */
-    fun prepareContentPatching(scope: TreeNode, template: TreeNode, fragmentContext: TreeNode?): Boolean {
+    fun prepareContentPatching(
+        scope: TreeNode,
+        template: TreeNode,
+        fragmentContext: TreeNode?,
+        contentMarkers: ContentMarkers
+    ): Boolean {
         // Steps 1 and 3 (step 2 is about custom elements, which Helium doesn't have):
         val markerName = checkNotNull(template.getAttribute("for")) { "The template must have a for attribute" }
 
         // Step 4:
         if (markerName.isEmpty()) return false
 
-        // Step 5:
-        val (start, end) = findMarkers(scope, markerName)
-
-        // Step 6:
-        if (start == null) return false
+        // Steps 5 and 6. The end marker is only looked for below, once the start marker is one that can be patched:
+        // otherwise every template with this name would go through the nodes after it again.
+        val start = contentMarkers.first(scope, markerName) ?: return false
 
         // Step 7:
         var patchTarget = start.parent
@@ -66,6 +70,8 @@ internal object ContentPatching {
         ) {
             return false
         }
+
+        val end = findEndMarker(start)
 
         // Steps 10-14, without the template content namespace: the contents are always parsed as HTML
         template.insertionTarget = start.parent
@@ -92,57 +98,27 @@ internal object ContentPatching {
     }
 
     /**
+     * Steps 1.3 and 1.4 of finding markers, given the [start] marker that [ContentMarkers.first] found.
+     *
      * Spec: https://html.spec.whatwg.org/multipage/scripting.html#find-markers
      */
-    private fun findMarkers(scope: TreeNode, name: String): Pair<TreeNode?, TreeNode?> {
-        // Step 1:
-        for (descendant in descendants(scope)) {
-            // Step 1.1:
-            if (descendant.type != NodeType.PROCESSING_INSTRUCTION) continue
-            // Step 1.2:
-            if (ProcessingInstructionAttributes.get(descendant, "name") != name) continue
-            // Step 1.3:
-            if (descendant.name == "marker") return descendant to descendant
-            // Step 1.4:
-            if (descendant.name == "start") {
-                val start = descendant
-                var nestingLevel = 0
-                for (sibling in followingSiblings(start)) {
-                    if (sibling.type == NodeType.PROCESSING_INSTRUCTION) {
-                        if (sibling.name == "start") nestingLevel++
-                        if (sibling.name == "end") {
-                            if (nestingLevel == 0) return start to sibling
-                            nestingLevel--
-                        }
-                    }
+    private fun findEndMarker(start: TreeNode): TreeNode? {
+        // Step 1.3:
+        if (start.name == "marker") return start
+        // Step 1.4:
+        var nestingLevel = 0
+        for (sibling in followingSiblings(start)) {
+            if (sibling.type == NodeType.PROCESSING_INSTRUCTION) {
+                if (sibling.name == "start") nestingLevel++
+                if (sibling.name == "end") {
+                    if (nestingLevel == 0) return sibling
+                    nestingLevel--
                 }
-                return start to null
             }
         }
-        // Step 2:
-        return null to null
+        return null
     }
 
-    // The siblings after node, which must have a parent. Unlike nextSibling, this looks node up only once.
-    private fun followingSiblings(node: TreeNode): List<TreeNode> {
-        val siblings = node.parent!!.children
-        return siblings.subList(siblings.indexOf(node) + 1, siblings.size)
-    }
-
-    // The descendants of node, in tree order, without recursing. It goes through children one at a time, instead of
-    // putting them all on a stack first, so that finding a marker early skips the rest of a long list.
-    private fun descendants(node: TreeNode): Sequence<TreeNode> = sequence {
-        val iterators = ArrayDeque<Iterator<TreeNode>>()
-        iterators.addLast(node.children.iterator())
-        while (iterators.isNotEmpty()) {
-            val children = iterators.last()
-            if (children.hasNext()) {
-                val child = children.next()
-                yield(child)
-                if (child.hasChildren()) iterators.addLast(child.children.iterator())
-            } else {
-                iterators.removeLast()
-            }
-        }
-    }
+    private fun followingSiblings(node: TreeNode): Sequence<TreeNode> =
+        generateSequence(node.nextSibling) { it.nextSibling }
 }

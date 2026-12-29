@@ -28,6 +28,7 @@ package com.theakram.helium.treebuilder
 import com.theakram.helium.ParserLimits
 import com.theakram.helium.tokenization.Token
 import com.theakram.helium.tree.Attribute
+import com.theakram.helium.tree.ContentMarkers
 import com.theakram.helium.tree.Namespaces
 import com.theakram.helium.tree.NodeLimit
 import com.theakram.helium.tree.NodeType
@@ -343,6 +344,10 @@ internal class TreeBuilder(
         depthLimit?.checkInserted(element)
     }
 
+    /** The markers that a template element with a for attribute can find. */
+    internal var contentMarkers = ContentMarkers()
+        private set
+
     /** Must be called once nodes that elements can still be inserted into were moved. */
     internal fun openElementsMoved() {
         depthLimit?.forgetDepths()
@@ -355,6 +360,8 @@ internal class TreeBuilder(
 
     /** Checks the finished tree under [root], a document or document fragment, and stops counting its nodes. */
     internal fun finishParsing(root: TreeNode) {
+        // Before copying options, since no template can look for a marker from here on
+        contentMarkers.parsingStopped()
         // Before the limits are done, since it copies options
         stack.updatesAfterParsing.run()
         nodeLimit?.parsingStopped()
@@ -377,7 +384,7 @@ internal class TreeBuilder(
 
     internal fun insertProcessingInstruction(target: String, data: String, insertionLocation: InsertionLocation? = null) {
         countNode()
-        nodeInsertion.insertProcessingInstruction(target, data, insertionLocation)
+        contentMarkers.add(nodeInsertion.insertProcessingInstruction(target, data, insertionLocation))
     }
 
     /**
@@ -522,6 +529,7 @@ internal class TreeBuilder(
         // It would keep the nodes of the earlier trees in memory
         depthLimit?.forgetDepths()
         nodeLimit = newNodeLimit()
+        contentMarkers = ContentMarkers()
         contextElement = null
         contextElementStartTag = null
         headElement = null

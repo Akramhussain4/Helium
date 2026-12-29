@@ -25,8 +25,13 @@
 
 package com.theakram.helium
 
+import com.theakram.helium.tree.ContentMarkers
+import com.theakram.helium.tree.TreeNode
+import com.theakram.helium.treebuilder.TreeBuilder
 import java.lang.ref.WeakReference
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 
@@ -40,6 +45,36 @@ internal class ParserMemoryTest {
         assertSame(tree.get(), parser.document)
         parser.parse("")
         assertCollected(tree)
+    }
+
+    @Test
+    fun `a parsed tree does not keep markers that were removed from it`() {
+        val document = HTMLParser().parse("<body><?marker name='a'><?marker name='b'>")
+        val body = document.findChildElement("html")!!.findChildElement("body")!!
+        val removed = WeakReference(body.children.first())
+        body.removeChild(removed.get()!!)
+        assertCollected(removed)
+        // The other marker, which was in the same parse, is still there
+        assertSame(body, body.children.single().parent)
+    }
+
+    @Test
+    fun `the markers of a parse do not keep copies`() {
+        val marker = TreeNode.createProcessingInstruction("marker", "name='a'")
+        val scope = TreeNode.createElement("div").also { it.appendChild(marker) }
+        val markers = ContentMarkers().also { it.add(marker) }
+        assertCollected(WeakReference(marker.cloneNode(subtree = true)))
+        assertSame(marker, markers.first(scope, "a"))
+    }
+
+    @Test
+    fun `a parser stopped by a limit does not keep the markers it has parsed`() {
+        val parser = HTMLParser(ParserLimits(maxNodes = 10))
+        assertFailsWith<ParserLimitExceededException> { parser.parse("<body>" + "<?marker name='a'>".repeat(20)) }
+        val field = HTMLParser::class.java.getDeclaredField("treeBuilder").apply { isAccessible = true }
+        val contentMarkers = (field.get(parser) as TreeBuilder).contentMarkers
+        val markers = ContentMarkers::class.java.getDeclaredField("markersByName").apply { isAccessible = true }
+        assertEquals(emptyMap<Any, Any>(), markers.get(contentMarkers))
     }
 
     private fun assertCollected(reference: WeakReference<*>) {
