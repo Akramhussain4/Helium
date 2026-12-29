@@ -31,6 +31,7 @@ import com.theakram.helium.treebuilder.InsertionModeTransition
 import com.theakram.helium.treebuilder.TreeBuilder
 import com.theakram.helium.treebuilder.continueInCurrentMode
 import com.theakram.helium.treebuilder.reprocessIn
+import com.theakram.helium.util.appendUnicode
 import com.theakram.helium.util.isAsciiWhitespace
 import com.theakram.helium.util.isNull
 
@@ -61,11 +62,10 @@ internal object InTableText : InsertionMode {
                     for (characterToken in pendingTokens) {
                         InTable.processUsingAnythingElseRules(characterToken, treeBuilder)
                     }
-                } else {
+                } else if (pendingTokens.isNotEmpty()) {
                     // Otherwise, insert the characters given by the pending table character tokens list.
-                    for (characterToken in pendingTokens) {
-                        treeBuilder.insertCharacter(characterToken.codePoint)
-                    }
+                    val whitespace = buildString { pendingTokens.forEach { appendUnicode(it.codePoint) } }
+                    treeBuilder.insertCharacters(whitespace, 0, whitespace.length)
                 }
                 pendingTokens.clear()
 
