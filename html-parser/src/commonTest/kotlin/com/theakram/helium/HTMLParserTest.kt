@@ -224,4 +224,45 @@ internal class HTMLParserTest {
 
         assertEquals(listOf("nobr", "nobr"), body.children.map { it.localName })
     }
+
+    @Test
+    fun `parse ignores a leading byte order mark`() {
+        val inputs = listOf(
+            "", "text", "\r\ntext", "<!DOCTYPE html><title>x</title><p>y", "<!-- c --><p>x", "<html lang=en><p>x",
+            "<p></b>&amp \u0001", "<?pi x>"
+        )
+        for (html in inputs) {
+            val expected = HTMLParser()
+            val actual = HTMLParser()
+
+            expected.parse(html)
+            actual.parse("\uFEFF$html")
+
+            assertEquals(expected.document.toTreeString(), actual.document.toTreeString(), html)
+            assertEquals(expected.document.quirksMode, actual.document.quirksMode, html)
+            assertEquals(expected.errors, actual.errors, html)
+        }
+    }
+
+    @Test
+    fun `a doctype after a byte order mark is kept`() {
+        val document = HTMLParser().parse("\uFEFF<!DOCTYPE html><p>x")
+
+        assertEquals("<!DOCTYPE html><html><head></head><body><p>x</p></body></html>", document.outerHtml())
+        assertEquals(QuirksMode.NO_QUIRKS, document.quirksMode)
+    }
+
+    @Test
+    fun `only the first byte order mark is removed`() {
+        assertEquals(
+            "<html><head></head><body>\uFEFFx\uFEFF</body></html>",
+            HTMLParser().parse("\uFEFF\uFEFFx\uFEFF").outerHtml()
+        )
+        assertEquals("<html><head></head><body>x\uFEFF</body></html>", HTMLParser().parse("x\uFEFF").outerHtml())
+    }
+
+    @Test
+    fun `parseFragment keeps a byte order mark`() {
+        assertEquals("\uFEFFx", HTMLParser().parseFragment("\uFEFFx", TreeNode.createElement("p")).innerHtml())
+    }
 }

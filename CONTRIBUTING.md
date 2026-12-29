@@ -63,7 +63,7 @@ To update the suites:
 
 ## What Helium leaves out
 
-- **Encoding detection.** It parses a `String`. Decode bytes first, and remove a leading `\uFEFF`.
+- **Encoding detection.** It parses a `String`. Decode bytes first.
 - **Incremental parsing.** It parses the whole input at once.
 - **Declarative shadow roots.** `<template shadowrootmode>` is an ordinary template.
 - **iframe `srcdoc` documents.** Without a doctype, they get quirks mode.

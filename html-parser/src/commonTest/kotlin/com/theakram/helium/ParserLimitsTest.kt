@@ -108,6 +108,10 @@ internal class ParserLimitsTest {
     }
 
     @Test
+    fun `the input length includes a byte order mark`() =
+        assertExceeds(Limit.INPUT_LENGTH) { HTMLParser(ParserLimits(maxInputLength = 1)).parse("\uFEFFx") }
+
+    @Test
     fun `the html element has depth 1`() {
         // The parser adds the html and body elements itself here
         assertMaxDepth(2, "")

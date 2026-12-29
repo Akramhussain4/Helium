@@ -31,7 +31,7 @@ package com.theakram.helium
  * @property code The error's code from the spec's table of parse errors, such as "eof-in-tag", or null for a parse
  * error the spec gives no dedicated code, as for most of those of tree construction
  * @property position Where the parser was in the input when it reported the error: an index into the input, in UTF-16
- * units, after its newlines are normalized
+ * units, after its newlines are normalized and without the byte order mark that [HTMLParser.parse] ignores
  *
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#parse-errors
  */
