@@ -161,6 +161,19 @@ internal class TextRunTest {
     }
 
     @Test
+    fun `whitespace in a table stays where it is`() {
+        assertEquals("<table> \n <tbody><tr> \t <td>x</td></tr></tbody></table>", body("<table> \n <tr> \t <td>x"))
+        // Template contents that go before the end marker
+        assertEquals(
+            "<div><tr></tr> \n y</div>",
+            body("<div><?start name='a'?>x<?end?>y</div><template for='a'><tr></tr> \n </template>")
+        )
+        // NULL characters alone don't make a text node
+        assertEquals("<table><tbody><tr></tr></tbody></table>", body("<table>\u0000\u0000<tr>"))
+        assertTrue(HTMLParser(ParserLimits(maxNodes = 6)).parse("<table>\u0000<tr>").hasChildren())
+    }
+
+    @Test
     fun `only the line feed right after a pre start tag is ignored`() {
         assertEquals("<pre>ab</pre>", body("<pre>\nab"))
         assertEquals("<pre>\nab</pre>", body("<pre>\n\nab"))
