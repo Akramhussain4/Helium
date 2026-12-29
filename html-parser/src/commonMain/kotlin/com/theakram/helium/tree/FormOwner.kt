@@ -86,20 +86,8 @@ internal fun compareTreeOrder(a: TreeNode, b: TreeNode, within: TreeNode? = null
             bChild = bChild.parent!!
         }
     }
-    // Look for the two siblings from both ends of their parent's children at once, which tells which comes first in
-    // time proportional to how far the nearer of them is from an end, rather than to where they are
-    val siblings = checkNotNull(aChild.parent) { "The nodes are not in the same tree" }.children
-    var front = 0
-    var back = siblings.lastIndex
-    while (front <= back) {
-        val first = siblings[front++]
-        if (first === aChild) return -1
-        if (first === bChild) return 1
-        val last = siblings[back--]
-        if (last === aChild) return 1
-        if (last === bChild) return -1
-    }
-    throw IllegalStateException("Nodes are not siblings of their common ancestor's children")
+    val parent = checkNotNull(aChild.parent) { "The nodes are not in the same tree" }
+    return parent.indexOfChild(aChild).compareTo(parent.indexOfChild(bChild))
 }
 
 /** How many ancestors this node has, up to and including [within] if it is given. */
