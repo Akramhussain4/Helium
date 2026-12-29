@@ -327,11 +327,12 @@ internal fun TreeNode.updateNearestAncestorSelect(inserted: TreeNode? = null): L
     val result = mutableListOf<TreeNode>()
     for (select in listOf(oldSelect, newSelect)) {
         if (select == null) continue
+        select.selectState.optionsVersion = null
         val hasChanged =
             if (select === newSelect && inserted != null) select.runSelectednessSettingAlgorithmAfterInserting(this, inserted)
             else if (select === newSelect) select.runSelectednessSettingAlgorithm()
             else select.runSelectednessSettingAlgorithmAfterRemoving(this)
-        if (selectedness || hasChanged) result += select
+        if (selectedness || hasChanged || select.hasContentAttribute("multiple")) result += select
     }
 
     // Step 7:
@@ -427,8 +428,12 @@ private fun TreeNode.optionPostConnectionSteps() {
     // Step 1:
     val select = cachedNearestAncestorSelect
 
-    // Step 2. A select with a multiple attribute has no pending update here.
-    if (select == null || !select.selectState.hasPendingSelectedcontentUpdate) return
+    // Step 2:
+    if (select == null || !select.selectState.hasPendingSelectedcontentUpdate ||
+        select.hasContentAttribute("multiple")
+    ) {
+        return
+    }
 
     // Step 3:
     select.updateDescendantSelectedcontents()
@@ -442,8 +447,11 @@ private fun TreeNode.optionPostConnectionSteps() {
  */
 internal fun runSelectPostConnectionSteps(staticNodeList: List<TreeNode>) {
     for (node in staticNodeList) {
+        // Those of an option without a select do nothing. A selectedcontent element can have many, however deep it is.
+        val isOption = node.isHtmlElement("option")
+        if (isOption && node.cachedNearestAncestorSelect == null) continue
         if (node.root.type != NodeType.DOCUMENT) continue
-        if (node.isHtmlElement("option")) node.optionPostConnectionSteps() else node.selectedcontentPostConnectionSteps()
+        if (isOption) node.optionPostConnectionSteps() else node.selectedcontentPostConnectionSteps()
     }
 }
 
@@ -527,6 +535,7 @@ internal fun TreeNode.selectednessAttributeChanged(
                     }
                 }
                 resetSelectedness(true)
+                if (oldValue == null) cloneOptionsIntoDescendantSelectedcontents()
             }
         }
     }

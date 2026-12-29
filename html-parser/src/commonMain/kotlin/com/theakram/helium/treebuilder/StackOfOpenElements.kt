@@ -26,8 +26,10 @@
 package com.theakram.helium.treebuilder
 
 import com.theakram.helium.tree.Namespaces
+import com.theakram.helium.tree.SelectedcontentUpdatesAfterParsing
 import com.theakram.helium.tree.TreeNode
 import com.theakram.helium.tree.isHtmlElement
+import com.theakram.helium.tree.selectChildrenParsedSteps
 import com.theakram.helium.tree.updateDescendantSelectedcontentsForOption
 
 /**
@@ -45,6 +47,10 @@ internal class StackOfOpenElements {
 
     /** Where the last element of each kind is, for the steps that look for one. */
     val ranks = OpenElementRanks()
+
+    /** The updates that the select elements which were on the stack wait for the end of the parse with. */
+    var updatesAfterParsing = SelectedcontentUpdatesAfterParsing()
+        private set
 
     /** Whether the stack has an HTML element whose tag name is [tagName]. */
     fun hasHtmlElement(tagName: String): Boolean = ranks.countOfHtml(tagName) > 0
@@ -64,6 +70,10 @@ internal class StackOfOpenElements {
         elements.add(element)
         elementRanks.add(rank)
         kinds.add(ranks.add(element, rank))
+        if (element.isHtmlElement("select")) {
+            element.selectState.isOpen = true
+            element.selectState.updatesAfterParsing = updatesAfterParsing
+        }
     }
 
     fun pop(): TreeNode? = currentNode?.also { removeAt(lastIndex) }
@@ -156,8 +166,14 @@ internal class StackOfOpenElements {
         ranks.remove(element, kinds.removeAt(index), elementRanks[index])
         elementRanks.removeAt(index)
 
-        // Step 2: Finish parsing the children of the element. Only the option element's steps for that are run here.
-        if (element.isHtmlElement("option")) element.updateDescendantSelectedcontentsForOption()
+        // Step 2: Finish parsing the children of the element. Only the option and select elements' steps for that are run
+        // here.
+        if (element.isHtmlElement("option")) {
+            element.updateDescendantSelectedcontentsForOption()
+        } else if (element.isHtmlElement("select")) {
+            element.selectState.isOpen = false
+            element.selectChildrenParsedSteps()
+        }
     }
 
     /**
@@ -175,6 +191,7 @@ internal class StackOfOpenElements {
         kinds.clear()
         elementRanks.clear()
         ranks.clear()
+        updatesAfterParsing = SelectedcontentUpdatesAfterParsing()
     }
 
     override fun toString(): String {

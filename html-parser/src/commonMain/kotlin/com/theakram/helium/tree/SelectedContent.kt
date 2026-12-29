@@ -89,11 +89,14 @@ private fun TreeNode.addToSelectedcontentsInTreeOrder(selectedcontent: TreeNode)
  * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#update-a-select's-descendant-selectedcontent-elements
  */
 internal fun TreeNode.updateDescendantSelectedcontents() {
-    // Step 2. Helium doesn't clone the options of a select with a multiple attribute.
-    if (hasContentAttribute("multiple")) return
-
     // Step 1:
     val descendantSelectedcontents = descendantEnabledSelectedcontents()
+
+    // Step 2:
+    if (hasContentAttribute("multiple")) {
+        for (selectedcontent in descendantSelectedcontents) updateSelectednessOfClonedOptions(selectedcontent)
+        return
+    }
 
     // Step 3:
     selectState.hasPendingSelectedcontentUpdate = false
@@ -103,14 +106,53 @@ internal fun TreeNode.updateDescendantSelectedcontents() {
 }
 
 /**
+ * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#clone-a-select's-options-into-its-descendant-selectedcontent-elements
+ */
+internal fun TreeNode.cloneOptionsIntoDescendantSelectedcontents() {
+    // Step 1:
+    selectState.hasPendingSelectedcontentUpdate = false
+
+    // Step 2:
+    if (selectState.isOpen) return
+
+    // Step 3:
+    val descendantSelectedcontents = descendantEnabledSelectedcontents()
+    if (descendantSelectedcontents.isEmpty()) return
+
+    // Step 4, unless it would replace the copies with equal ones, as when updating a selectedcontent element does
+    val version = selectState.optionsVersion
+    val outdated =
+        if (version == null) descendantSelectedcontents
+        else descendantSelectedcontents.filter { it.contentsVersion !== version }
+    if (outdated.isEmpty()) return
+    val options = buildList { forEachInListOfOptions { add(it) } }
+    val newVersion = version ?: Any()
+    var unchanged: UnchangedCopies? = null
+    for (selectedcontent in outdated) {
+        // Those with the same version have the same copies, so many of them don't take a look at each copy in each
+        val oldVersion = selectedcontent.contentsVersion
+        if (unchanged == null || oldVersion == null || unchanged.version !== oldVersion) {
+            unchanged = findUnchangedCopies(options, selectedcontent)
+        }
+        cloneOptionsIntoSelectedcontent(options, selectedcontent, unchanged)
+        // The copies in it are tracked already
+        selectedcontent.isInTrackedContents = true
+        selectedcontent.contentsVersion = newVersion
+    }
+    selectState.optionsVersion = newVersion
+}
+
+/**
  * Queues an update of this select element's selectedcontent elements on [root], the root of the tree that is being
- * changed, to run when the outermost insertion or removal in it finishes.
+ * changed, to run when the outermost insertion or removal in it finishes. While a parser is changing it, those of a
+ * select element with a multiple attribute wait until the parser finishes instead.
  *
  * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#queue-an-update-of-a-select's-descendant-selectedcontent-elements
  */
 internal fun TreeNode.queueSelectedcontentUpdate(root: TreeNode) {
-    // Step 1. Helium doesn't clone the options of a select with a multiple attribute, whether it is open or not.
-    if (hasContentAttribute("multiple")) return
+    // Step 1:
+    val isMultiple = hasContentAttribute("multiple")
+    if (isMultiple && selectState.isOpen) return
 
     // Step 2. In a Document it doesn't matter if the last selectedcontent element has just left: one that joins queues
     // an update itself.
@@ -121,6 +163,11 @@ internal fun TreeNode.queueSelectedcontentUpdate(root: TreeNode) {
     selectState.hasPendingSelectedcontentUpdate = true
 
     // Step 4:
+    val updatesAfterParsing = selectState.updatesAfterParsing
+    if (isMultiple && updatesAfterParsing != null && updatesAfterParsing.isParsing) {
+        updatesAfterParsing.add(this)
+        return
+    }
     val queue = root.queuedSelectedcontentUpdates
         ?: mutableListOf<TreeNode>().also { root.queuedSelectedcontentUpdates = it }
     queue += this
@@ -133,7 +180,9 @@ internal fun TreeNode.performPendingSelectedcontentUpdate() {
     // Step 1:
     if (!selectState.hasPendingSelectedcontentUpdate) return
 
-    // Step 2: N/A. A select with a multiple attribute has no pending update here.
+    // Step 2:
+    if (hasContentAttribute("multiple")) return cloneOptionsIntoDescendantSelectedcontents()
+
     // Step 3:
     updateDescendantSelectedcontents()
 }
@@ -206,6 +255,87 @@ private fun cloneOptionIntoSelectedcontent(option: TreeNode, selectedcontent: Tr
 }
 
 /**
+ * How many of the first and of the last copies in a selectedcontent element whose [TreeNode.contentsVersion] was [version]
+ * are the same as new copies of the select element's first and last options would be.
+ */
+private class UnchangedCopies(val version: Any?, val first: Int, val last: Int)
+
+/** Finds the copies in [selectedcontent] that can stay, and updates their selectedness. */
+private fun findUnchangedCopies(options: List<TreeNode>, selectedcontent: TreeNode): UnchangedCopies {
+    val copies = selectedcontent.children
+    fun isUnchanged(copy: TreeNode, option: TreeNode): Boolean {
+        if (!copy.isUnchangedCopyOf(option)) return false
+        copy.selectedness = option.selectedness
+        return true
+    }
+
+    val size = minOf(options.size, copies.size)
+    var first = 0
+    while (first < size && isUnchanged(copies[first], options[first])) first++
+    var last = 0
+    while (last < size - first && isUnchanged(copies[copies.lastIndex - last], options[options.lastIndex - last])) last++
+    return UnchangedCopies(selectedcontent.contentsVersion, first, last)
+}
+
+/**
+ * Makes copies of [options], the select element's list of options, the children of [selectedcontent]. Those that are
+ * [unchanged] stay, so that adding or removing many options, one at a time, doesn't copy all of them each time.
+ *
+ * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#clone-multiple-options-into-a-selectedcontent
+ */
+private fun cloneOptionsIntoSelectedcontent(
+    options: List<TreeNode>,
+    selectedcontent: TreeNode,
+    unchanged: UnchangedCopies
+) {
+    // Step 1:
+    val documentFragment = TreeNode.createDocumentFragment()
+
+    // Step 2:
+    for (index in unchanged.first until options.size - unchanged.last) {
+        val option = options[index]
+        // Steps 2.1 and 2.4:
+        val optionClone = option.cloneNode(
+            subtree = true,
+            limit = option.nodeLimit,
+            excludeDescendant = { node -> node.isExcludedFromSelectedcontent() }
+        )
+        // Step 2.2:
+        optionClone.sourceOption = option
+        // Step 2.3:
+        optionClone.selectedness = option.selectedness
+        // Step 2.5:
+        documentFragment.appendChild(optionClone)
+
+        if (option.contentsVersion == null) option.trackContents(Any())
+        optionClone.trackContents(option.contentsVersion)
+    }
+
+    // Step 3:
+    val copies = selectedcontent.children
+    while (copies.size > unchanged.first + unchanged.last) {
+        selectedcontent.removeChild(copies[copies.lastIndex - unchanged.last])
+    }
+    selectedcontent.insertBefore(documentFragment, copies.getOrNull(unchanged.first))
+}
+
+/** Whether this is a copy of [option] that neither has changed since, except for the selectedness of [option]. */
+private fun TreeNode.isUnchangedCopyOf(option: TreeNode): Boolean =
+    sourceOption === option && contentsVersion != null && contentsVersion === option.contentsVersion
+
+/**
+ * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#update-the-selectedness-of-a-selectedcontent's-cloned-options
+ */
+private fun updateSelectednessOfClonedOptions(selectedcontent: TreeNode) {
+    for (child in selectedcontent.children) {
+        // Step 1.1. Only an option element has a source option.
+        val sourceOption = child.sourceOption ?: continue
+        // Step 1.2:
+        child.selectedness = sourceOption.selectedness
+    }
+}
+
+/**
  * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#clear-a-selectedcontent
  */
 private fun clearSelectedcontent(selectedcontent: TreeNode) {
@@ -255,7 +385,11 @@ internal fun TreeNode.recalculateSelectedcontentDisabledness(): TreeNode? {
 
     // Keep the select elements' lists of enabled selectedcontent elements up to date
     if (selectedcontentDisabled != wasDisabled || nearestSelectAncestor !== oldSelect) {
-        if (!wasDisabled) oldSelect?.selectState?.selectedcontentsInTreeOrder = null
+        if (!wasDisabled && oldSelect != null) {
+            oldSelect.selectState.selectedcontentsInTreeOrder = null
+            // From now on, its copies don't follow the selectedness of the options any more
+            if (oldSelect.hasContentAttribute("multiple")) contentsVersion = null
+        }
         if (!selectedcontentDisabled) nearestSelectAncestor?.addToSelectedcontentsInTreeOrder(this)
     }
 
@@ -312,8 +446,18 @@ internal fun TreeNode.updateDescendantSelectedcontentsForOption() {
     val select = cachedNearestAncestorSelect
 
     // Step 2:
-    if (select == null || !selectedness) return
+    if (select == null || select.hasContentAttribute("multiple") || !selectedness) return
 
     // Step 3:
     select.updateDescendantSelectedcontents()
+}
+
+/**
+ * The select element's children parsed steps, which run when the parser takes this select off the stack of open
+ * elements.
+ *
+ * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#the-select-element
+ */
+internal fun TreeNode.selectChildrenParsedSteps() {
+    if (hasContentAttribute("multiple")) cloneOptionsIntoDescendantSelectedcontents()
 }

@@ -337,6 +337,14 @@ internal class ParserLimitsTest {
     }
 
     @Test
+    fun `the node limit counts copies of every option of a select multiple`() {
+        val select = "<select multiple><selectedcontent></selectedcontent>"
+        assertMaxNodes(14, "$select<option a=1>x</option><option>")
+        // Copied when parsing finishes
+        assertMaxNodes(15, "$select<?marker name='a'></select><template for=a><option a=1>x")
+    }
+
+    @Test
     fun `the node limit counts nodes that are not in the finished tree`() {
         // The body element and what is in it make way for the frameset element
         assertMaxNodes(5, "<p><frameset>")
@@ -379,6 +387,9 @@ internal class ParserLimitsTest {
         val selectedcontent = "<select>" + "<selectedcontent></selectedcontent>".repeat(1_000) +
                 "<option>" + "<br>".repeat(2_000)
         assertExceeds(Limit.NODES) { HTMLParser(limits).parse(selectedcontent) }
+        val options = "<select multiple>" + "<option>x</option>".repeat(2_000) + "<?marker name='a'></select>" +
+                "<template for=a><selectedcontent></selectedcontent><?marker name='a'></template>".repeat(500)
+        assertExceeds(Limit.NODES) { HTMLParser(limits).parse(options) }
     }
 
     @Test

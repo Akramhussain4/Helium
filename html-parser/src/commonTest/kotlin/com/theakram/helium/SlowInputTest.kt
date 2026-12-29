@@ -76,6 +76,36 @@ internal class SlowInputTest {
         )
 
     @Test
+    fun `selectedcontent elements of a select multiple copy each option only once each`() =
+        // 500 copies of 1,000 options. Copying them again for each selectedcontent element would make over 100 million.
+        assertErrorCount(
+            0,
+            "<select multiple>" + "<option></option>".repeat(1_000) + "<?marker name='a'></select>" +
+                "<template for='a'><selectedcontent></selectedcontent><?marker name='a'></template>".repeat(500),
+            ParserLimits(maxNodes = 510_000)
+        )
+
+    @Test
+    fun `selectedcontent elements and options added in turn to a select multiple take time in line with the copies`() =
+        // About half a million copies. Looking at each copy again for each patch would be 330 million looks. The marker
+        // comes first, so that finding it is quick.
+        assertErrorCount(
+            0,
+            "<select multiple><?marker name='a'></select>" +
+                "<template for='a'><?marker name='a'><selectedcontent></selectedcontent><option></option></template>"
+                    .repeat(1_000)
+        )
+
+    @Test
+    fun `options added to a select multiple one at a time are copied once`() =
+        assertErrorCount(
+            0,
+            "<select multiple><selectedcontent></selectedcontent><?marker name='a'></select>" +
+                "<template for='a'><option></option><?marker name='a'></template>".repeat(2_000),
+            ParserLimits(maxNodes = 11_000)
+        )
+
+    @Test
     fun `start tags that look for a p element out of scope parse in linear time`() =
         assertErrorCount(1, "<p><object>" + "<div>".repeat(COUNT))
 

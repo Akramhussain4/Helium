@@ -50,11 +50,12 @@ package com.theakram.helium
  * @property maxNodes the most nodes that a parse can create. Elements, text, comments, processing instructions and the
  * doctype each count as one, and so does each attribute of an element. A run of text counts once, however long it is,
  * but a copy of it counts one more for every 100 UTF-16 code units. Nodes the parser adds itself count, and so do nodes
- * it creates and then replaces or drops, including every copy it makes of a formatting element or of a selected
- * option's contents, so the tree can have fewer nodes than were counted. Documents and document fragments, such as a
- * template's contents, don't count, and neither does the html element that [HTMLParser.parseFragment] parses in,
- * although attributes that `<html>` tags add to it do. Parsing stops before creating a node too many. Changes made to
- * the tree after it was parsed don't count. The default, [Int.MAX_VALUE], is no limit.
+ * it creates and then replaces or drops, including every copy it makes of a formatting element, of an option of a
+ * `<select multiple>` or of a selected option's contents, so the tree can have fewer nodes than were counted.
+ * Documents and document fragments, such as a template's contents, don't count, and neither does the html element that
+ * [HTMLParser.parseFragment] parses in, although attributes that `<html>` tags add to it do. Parsing stops before
+ * creating a node too many. Changes made to the tree after it was parsed don't count. The default, [Int.MAX_VALUE], is
+ * no limit.
  * @throws IllegalArgumentException if a limit is less than 1
  */
 // To add a limit, add a parameter with a default value at the end, and keep the constructor without it, and with its
