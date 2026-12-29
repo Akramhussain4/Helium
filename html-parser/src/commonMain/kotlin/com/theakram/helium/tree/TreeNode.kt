@@ -311,7 +311,7 @@ public class TreeNode internal constructor(
      * For an option element that is a copy in the selectedcontent element of a select element with a multiple attribute,
      * the option element it is a copy of.
      *
-     * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#concept-option-source-option
+     * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#source-option
      */
     internal var sourceOption: TreeNode?
         get() = stateOfKind as? TreeNode
@@ -603,10 +603,9 @@ public class TreeNode internal constructor(
 
     /**
      * For a tree's root, how many removals in the tree, and insertions of a node with an option or selectedcontent
-     * element, are under way, and the select elements whose
-     * selectedcontent elements their steps queued updates for. The spec queues those updates as microtasks;
-     * Helium runs them when the outermost insertion or removal finishes, so that they don't change the tree in the
-     * middle of one.
+     * element, are under way, and the select elements whose selectedcontent elements their steps queued updates for.
+     * The spec queues those updates as microtasks; Helium runs them when the outermost insertion or removal finishes,
+     * so that they don't change the tree in the middle of one.
      */
     internal var mutationDepth: Int = 0
     internal var queuedSelectedcontentUpdates: MutableList<TreeNode>? = null
@@ -635,16 +634,16 @@ public class TreeNode internal constructor(
         var result: TreeNode? = null
         while (pending.isNotEmpty()) {
             val (node, copyParent, exclude) = pending.removeLast()
-            // Step 1:
+            // Steps 1-2:
             limit?.countCopy(node)
             val copy = node.cloneSingleNode()
             copy.nodeLimit = limit
             if (result == null) result = copy
 
-            // Step 3:
+            // Step 4:
             copyParent?.appendChild(copy)
 
-            // Step 4:
+            // Step 5:
             if (subtree) {
                 for (index in node.children.indices.reversed()) {
                     val child = node.children[index]
@@ -652,7 +651,7 @@ public class TreeNode internal constructor(
                 }
             }
 
-            // Step 2: the template element's cloning steps, "For each child of node's template contents's children, in
+            // Step 3: the template element's cloning steps, "For each child of node's template contents's children, in
             // tree order: clone a node given child with document set to copy's template contents's node document,
             // subtree set to true, and parent set to copy's template contents." They go on the same stack, so that
             // nested templates don't recurse, and are cloned before the children; the contents being a tree of their

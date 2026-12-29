@@ -26,7 +26,11 @@
 package com.theakram.helium.treebuilder
 
 /**
- * Spec: https://html.spec.whatwg.org/multipage/parsing.html#parser-scripting-mode
+ * How a parser treats scripts. The spec says this with two of the parser's fields: with [DISABLED], "parser scripting
+ * disabled" is true, and with [INERT], the "script target document" is the parser's own Document.
+ *
+ * Spec: https://html.spec.whatwg.org/multipage/parsing.html#parser-scripting-disabled and
+ * https://html.spec.whatwg.org/multipage/parsing.html#script-target-document
  */
 internal enum class ScriptingMode {
     /** Scripts are processed when inserted. */

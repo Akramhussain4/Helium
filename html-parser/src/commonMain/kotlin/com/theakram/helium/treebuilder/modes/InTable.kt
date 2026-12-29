@@ -86,7 +86,8 @@ internal object InTable : InsertionMode {
                         treeBuilder.parseError()
                         continueInCurrentMode()
                     } else {
-                        // "Pop elements from this stack until a table element has been popped from the stack."
+                        // "Repeatedly pop the current node off the stack of open elements until a table element has
+                        // been popped."
                         treeBuilder.popUntil("table")
                         // "Reset the insertion mode appropriately."
                         switchTo(treeBuilder.appropriateInsertionMode())
@@ -149,7 +150,8 @@ internal object InTable : InsertionMode {
                 if (!treeBuilder.hasElementInTableScope("table")) {
                     continueInCurrentMode()
                 } else {
-                    // "Pop elements from this stack until a table element has been popped from the stack."
+                    // "Repeatedly pop the current node off the stack of open elements until a table element has been
+                    // popped."
                     treeBuilder.popUntil("table")
                     // "Reset the insertion mode appropriately." "Reprocess the token."
                     reprocessIn(treeBuilder.appropriateInsertionMode())

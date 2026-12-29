@@ -122,68 +122,70 @@ internal class AdoptionAgencyAlgorithm(
             var nodeIndex = furthestBlockIndex
 
             // Steps 4.12-4.13: pendingRedirects stays empty without a sanitizer configuration
-
-            // Step 4.14:
-            var innerLoopCounter = 0
-
-            // Step 4.15:
-            var bookmarkMoved = false
+            // Steps 4.14-4.15: N/A. Nothing asks the parser to abort, and without scripts a reference child is still in
+            // the target.
 
             // Step 4.16:
+            var innerLoopCounter = 0
+
+            // Step 4.17:
+            var bookmarkMoved = false
+
+            // Step 4.18:
             while (true) {
-                // Step 4.16.1:
+                // Step 4.18.1:
                 innerLoopCounter++
 
-                // Step 4.16.2:
+                // Step 4.18.2:
                 nodeIndex--
                 node = stack[nodeIndex]
 
-                // Step 4.16.3:
+                // Step 4.18.3:
                 if (node === formattingElement) {
                     break
                 }
 
-                // Step 4.16.4:
+                // Step 4.18.4:
                 if (innerLoopCounter > 3 && activeFormattingElements.contains(node)) {
                     activeFormattingElements.remove(node)
                 }
 
-                // Step 4.16.5:
+                // Step 4.18.5:
                 if (!activeFormattingElements.contains(node)) {
                     stack.removeAt(nodeIndex)
                     furthestBlockIndex--
                     continue
                 }
 
-                // Step 4.16.6:
+                // Step 4.18.6:
                 val newElement = createElementForTokenOf(node, intendedParent = commonAncestor)
                 activeFormattingElements.replace(node, newElement)
                 stack.replaceAt(nodeIndex, newElement)
                 node = newElement
 
-                // Step 4.16.7:
+                // Step 4.18.7:
                 if (!bookmarkMoved) {
                     bookmarkAfter = node
                     bookmarkMoved = true
                 }
 
-                // Steps 4.16.8-4.16.11: With nodeAction "Keep", append lastNode to node
+                // Steps 4.18.8-4.18.11: With nodeAction "Keep", append lastNode to node
                 node.appendChild(lastNode)
                 lastNode = node
             }
 
-            // Step 4.17:
+            // Step 4.19:
             val insertionLocation = treeBuilder.appropriatePlaceForInsertingNode(commonAncestor)
 
-            // Step 4.18:
+            // Step 4.20:
             val (target, refNode) = treeBuilder.adjustedInsertionLocation(insertionLocation)
 
-            // Step 4.19: pendingRedirects is empty
+            // Step 4.21: pendingRedirects is empty
 
-            // Step 4.20:
+            // Step 4.22:
             lastNode.parent?.removeChild(lastNode)
 
-            // Step 4.21:
+            // Step 4.23:
             if (lastNode.parent == null &&
                 !lastNode.isHostIncludingInclusiveAncestorOf(target) &&
                 (target.type != NodeType.DOCUMENT || target.children.none { it.type == NodeType.ELEMENT }) &&
@@ -192,10 +194,10 @@ internal class AdoptionAgencyAlgorithm(
                 target.insertBefore(lastNode, refNode)
             }
 
-            // Step 4.22:
+            // Step 4.24:
             val newElement = createElementForTokenOf(formattingElement, intendedParent = furthestBlock)
 
-            // Step 4.23:
+            // Step 4.25:
             if (bookmarkAfter == null) {
                 activeFormattingElements.replace(formattingElement, newElement)
             } else {
@@ -204,16 +206,16 @@ internal class AdoptionAgencyAlgorithm(
                 activeFormattingElements.insertAfter(bookmarkAfter, newElement, tokenAttributes)
             }
 
-            // Step 4.24:
+            // Step 4.26:
             stack.removeAtAndInsertBelow(formattingElementIndex, furthestBlockIndex, newElement)
 
-            // Steps 4.25-4.27: With sanitizerAction "Keep", move furthestBlock's children into newElement
+            // Steps 4.27-4.30: With sanitizerAction "Keep", move furthestBlock's children into newElement
             furthestBlock.children.toList().forEach { child -> newElement.appendChild(child) }
             val (newElementParent, newElementRefNode) =
                 treeBuilder.adjustedInsertionLocation(InsertionLocation(furthestBlock, null))
             newElementParent.insertBefore(newElement, newElementRefNode)
 
-            // Steps 4.28-4.29:
+            // Steps 4.31-4.32:
             var belowIndex = furthestBlockIndex + 1
             while (belowIndex < stack.size && treeBuilder.insertionTargetRedirectionMap.containsKey(stack[belowIndex])) {
                 treeBuilder.insertionTargetRedirectionMap[stack[belowIndex]] =
@@ -233,8 +235,6 @@ internal class AdoptionAgencyAlgorithm(
         return -1
     }
 
-    // Creates an element for the token for which element, an element in the list of active formatting elements, was
-    // created, in the HTML namespace
     // "Create an element for the token for which" the element "was created, in the HTML namespace, with" the given
     // node "as the intended parent"
     private fun createElementForTokenOf(element: TreeNode, intendedParent: TreeNode): TreeNode =

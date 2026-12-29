@@ -90,13 +90,15 @@ internal object InCaption : InsertionMode {
             treeBuilder.parseError()
         }
 
-        // Step 3: Pop elements from this stack until a caption element has been popped from the stack.
+        // Step 3: Repeatedly pop the current node off the stack of open elements until a caption element has been
+        // popped.
         treeBuilder.popUntil("caption")
 
         // Step 4: Clear the list of active formatting elements up to the last marker.
         treeBuilder.activeFormattingElements.clearToLastMarker()
 
-        // Step 5: Switch the insertion mode to "in table" (and, for all but the caption end tag, reprocess the token).
+        // Step 5: Switch the insertion mode to "in table".
+        // Step 6, for all but the caption end tag: Reprocess the token.
         return if (reprocess) reprocessIn(InTable) else switchTo(InTable)
     }
 }

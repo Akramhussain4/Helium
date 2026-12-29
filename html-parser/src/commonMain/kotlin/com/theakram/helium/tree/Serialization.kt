@@ -256,16 +256,16 @@ internal class HtmlSerializer(private val scriptingEnabled: Boolean) {
         var unescapedFrom = 0
         for (index in value.indices) {
             val replacement = when (value[index]) {
-                // Step 1: "Replace any occurrence of the "&" character by the string "&amp;"."
+                // Step 1: "Replace any occurrence of "&" character by "&amp;"."
                 '&' -> "&amp;"
-                // Step 2: "Replace any occurrences of the U+00A0 NO-BREAK SPACE character by the string "&nbsp;"."
+                // Step 2: "Replace any occurrences of the U+00A0 NO-BREAK SPACE character by "&nbsp;"."
                 ' ' -> "&nbsp;"
-                // Step 3: "Replace any occurrences of the "<" character by the string "&lt;"."
+                // Step 3: "Replace any occurrences of the "<" character by "&lt;"."
                 '<' -> "&lt;"
-                // Step 4: "Replace any occurrences of the ">" character by the string "&gt;"."
+                // Step 4: "Replace any occurrences of the ">" character by "&gt;"."
                 '>' -> "&gt;"
                 // Step 5: "If the algorithm was invoked in the attribute mode, then replace any occurrences of the
-                // """ character by the string "&quot;"."
+                // """ character by "&quot;"."
                 '"' -> if (attributeMode) "&quot;" else continue
                 else -> continue
             }
