@@ -116,8 +116,8 @@ public class HTMLParser @JvmOverloads constructor(
      * fragment holding the resulting nodes. The target decides how the markup is read: `<td>` is only allowed in a
      * table row, for example, and content of an `<svg>` target is SVG.
      *
-     * [target] is an element, or a template's contents, and is not modified. Unlike in [parse], a byte order mark at the
-     * start of [html] is text.
+     * [target] is an element, or a template's contents, and is not modified. Unlike in [parse], a byte order mark at
+     * the start of [html] is text.
      *
      * @throws ParserLimitExceededException if [html] exceeds one of the parser's limits, which it doesn't have by
      * default. The parser can still be used afterwards.
