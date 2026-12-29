@@ -117,6 +117,9 @@ internal class TextRunTest {
             "<template for='a'><option>ab cd</option></template>ef",
         // Template contents that go before an end marker
         "<div><?start name='a'?>x<?end?>y</div><template for='a'>ab cd</template>ef",
+        // Template contents that are parsed as SVG, where the open b element is not reconstructed
+        "<svg><?marker name='a'></svg><p><b></p><template for='a'>ab cd<g>ef gh</g>ij kl<p>mn op</template>qr st",
+        "<svg><?marker name='a'></svg><p><b></p><template for='a'><desc>ab cd</desc>ef\u0000gh</template>ij kl",
         // Foreign content, and HTML in it
         "<svg>ab cd<desc>ef gh<p>ij</p></desc>kl<![CDATA[mn op]]></svg>qr<math>st<mi>uv wx</mi><mo>\u0000y z",
         "<script>ab<!--<script>cd</script>ef--></script><style>gh ij</style><xmp>kl\u0000mn</xmp><plaintext>op\u0000qr"

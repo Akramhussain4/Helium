@@ -112,6 +112,7 @@ internal class OpenElementRanks {
 
     private val foreign = SortedInts()
     private val foreignSpecial = SortedInts()
+    private val integrationPoints = SortedInts()
     private val specialExceptAddressDivOrP = SortedInts()
 
     /** The ranks of the elements that steps look for themselves, but only from [FIRST_RANK_LOOKED_UP] on. */
@@ -141,6 +142,11 @@ internal class OpenElementRanks {
         if (kind.stopsListItemSearch) action(specialExceptAddressDivOrP)
         if (kind.isForeign) {
             action(foreign)
+            if (IntegrationPoints.isMathMLTextIntegrationPoint(element) ||
+                IntegrationPoints.isHTMLIntegrationPoint(element)
+            ) {
+                action(integrationPoints)
+            }
             if (TreeConstructionConstants.isSpecialElement(element)) {
                 action(foreignSpecial)
                 action(specialExceptAddressDivOrP)
@@ -178,6 +184,7 @@ internal class OpenElementRanks {
         foreignKinds.clear()
         foreign.clear()
         foreignSpecial.clear()
+        integrationPoints.clear()
         specialExceptAddressDivOrP.clear()
         lookedUpElements.clear()
     }
@@ -217,6 +224,9 @@ internal class OpenElementRanks {
 
     /** A MathML or SVG element in the special category. Those are also the ones every scope but table scope ends at. */
     fun lastForeignSpecial(): Int = foreignSpecial.lastOrMinusOne()
+
+    /** A MathML text integration point or an HTML integration point. */
+    fun lastIntegrationPoint(): Int = integrationPoints.lastOrMinusOne()
 
     fun lastSpecial(): Int = maxOf(lastSpecialExceptAddressDivOrP(), lastHtml(ADDRESS_DIV_P))
 

@@ -143,7 +143,8 @@ internal class TreeBuilder(
         get() = contextElement?.takeIf { stack.size == 1 } ?: currentNode
 
     internal fun hasForeignAdjustedCurrentNode(): Boolean =
-        stack.isNotEmpty() && adjustedCurrentNode.namespace != Namespaces.HTML
+        stack.isNotEmpty() && adjustedCurrentNode.parserNamespace != Namespaces.HTML
+
     /**
      * The stack of open elements, from the topmost element to the current node. It is a view, not a copy: a loop over
      * it that pushes or pops must stop iterating right after.
@@ -249,7 +250,7 @@ internal class TreeBuilder(
         val node = adjustedCurrentNode
         val isMathMLTextIntegrationPoint = IntegrationPoints.isMathMLTextIntegrationPoint(node)
         val isHTMLIntegrationPoint = isHTMLIntegrationPoint(node)
-        return node.namespace == Namespaces.HTML ||
+        return node.parserNamespace == Namespaces.HTML ||
                 (isMathMLTextIntegrationPoint && token is Token.StartTag &&
                         token.name != "mglyph" && token.name != "malignmark") ||
                 (isMathMLTextIntegrationPoint && token is Token.Character) ||

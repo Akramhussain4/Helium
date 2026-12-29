@@ -234,8 +234,9 @@ public class TreeNode internal constructor(
 
     /**
      * What Helium keeps for some kinds of nodes only: the [formOwnerIndex] of a Document, the [elementsOutsideForm] of
-     * a form element, the [selectState] of a select element and the [sourceOption] of an option element. They share a
-     * field because each field takes memory in every node.
+     * a form element, the [selectState] of a select element, the [sourceOption] of an option element, the
+     * [templateContentNamespace] of a template element and the [contentMarkers] of a processing instruction. They share
+     * a field because each field takes memory in every node.
      */
     private var stateOfKind: Any? = null
 
@@ -259,6 +260,26 @@ public class TreeNode internal constructor(
         set(value) {
             stateOfKind = value
         }
+
+    /**
+     * For a template element, the namespace its contents are parsed in: the HTML namespace unless it patches an SVG or
+     * MathML element.
+     *
+     * Spec: https://html.spec.whatwg.org/multipage/scripting.html#template-content-namespace
+     */
+    internal var templateContentNamespace: String
+        get() = stateOfKind as? String ?: Namespaces.HTML
+        set(value) {
+            stateOfKind = value
+        }
+
+    /**
+     * For an element, the namespace that the parser goes by when the element is the adjusted current node.
+     *
+     * Spec: https://html.spec.whatwg.org/multipage/parsing.html#parser-namespace
+     */
+    internal val parserNamespace: String?
+        get() = if (isTemplate) templateContentNamespace else namespace
 
     /**
      * Whether this option element is selected. Helium keeps it up to date as the HTML spec says when nodes are

@@ -49,7 +49,7 @@ private const val INITIAL_BUFFER_CAPACITY = 64
 internal class Tokenizer(
     private val onTokenEmitted: (Token) -> Unit,
     private val onParseError: (String, Int) -> Unit,
-    // Whether the tree builder's adjusted current node is an SVG or MathML element, where <![CDATA[ is allowed
+    // Whether the content of the tree builder's adjusted current node is SVG or MathML, where <![CDATA[ is allowed
     private val hasForeignAdjustedCurrentNode: () -> Boolean = { false },
     // Processes the characters from start to end of the input at once, or returns false to get a token for each
     private val onCharacterRun: (input: String, start: Int, end: Int) -> Boolean = { _, _, _ -> false }

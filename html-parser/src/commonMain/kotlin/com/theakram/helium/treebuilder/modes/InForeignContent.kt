@@ -40,7 +40,8 @@ import com.theakram.helium.util.isAsciiWhitespace
 
 /**
  * The rules for tokens inside SVG and MathML. Not an insertion mode in the spec: the tree builder
- * applies these rules instead of the current insertion mode when the adjusted current node is foreign.
+ * applies these rules instead of the current insertion mode when the adjusted current node's parser namespace is
+ * foreign.
  *
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inforeign
  */
@@ -117,8 +118,12 @@ internal object InForeignContent : InsertionMode {
         // Parse error.
         treeBuilder.parseError()
 
-        // While the current node is not a MathML text integration point, an HTML integration point, or an element
-        // in the HTML namespace, pop elements from the stack of open elements.
+        // Let target be the last element in the stack of open elements that is a MathML text integration point, an HTML
+        // integration point, or an element in the HTML namespace. If target is a template element whose template content
+        // namespace is not the HTML namespace, then ignore the token and return.
+        if (isInForeignTemplateContents(treeBuilder)) return continueInCurrentMode()
+
+        // While the current node is not target, pop the current node off the stack of open elements.
         while (true) {
             val node = treeBuilder.currentNode
             if (node.namespace == Namespaces.HTML ||
@@ -137,7 +142,7 @@ internal object InForeignContent : InsertionMode {
 
     private fun processAnyOtherStartTag(token: Token.StartTag, treeBuilder: TreeBuilder): InsertionModeTransition {
         // An element created through the DOM can be in no namespace; its elements then are too
-        val namespace = treeBuilder.adjustedCurrentNode.namespace
+        val namespace = treeBuilder.adjustedCurrentNode.parserNamespace
 
         // Adjust MathML attributes (MathML), change the tag name and adjust SVG attributes (SVG), then adjust
         // foreign attributes for the token.
@@ -148,7 +153,7 @@ internal object InForeignContent : InsertionMode {
             else -> token.name to ForeignAttributeAdjustments.adjustForeignAttributes(token.attributes)
         }
 
-        // Insert a foreign element for the token, with the adjusted current node's namespace.
+        // Insert a foreign element for the token, with namespace.
         treeBuilder.insertElement(tagName, namespace, attributes)
 
         // If the token has its self-closing flag set, then run the appropriate steps from the following list:
@@ -219,7 +224,7 @@ internal object InForeignContent : InsertionMode {
             }
         }
 
-        // Step 8. Step 3 is the same for the current node, which is never a template element here.
+        // Steps 3 and 8. A current node that is a template element is the last HTML element.
         if (isLastHtmlElementTemplate(treeBuilder)) {
             return if (token.name == "template") InHead.process(token, treeBuilder) else continueInCurrentMode()
         }
@@ -234,6 +239,19 @@ internal object InForeignContent : InsertionMode {
         if (rank == -1) return false
         val elementsBelow = treeBuilder.openElementCount - treeBuilder.openElementIndexOfRank(rank) - 1
         return ranks.countOfForeignFrom(rank) == elementsBelow
+    }
+
+    /**
+     * Whether the last element on the stack that is an integration point or an HTML element is a template element whose
+     * contents are SVG or MathML. It looks up where the elements are, since going up the stack for each ignored token
+     * could take quadratic time.
+     */
+    private fun isInForeignTemplateContents(treeBuilder: TreeBuilder): Boolean {
+        if (!isLastHtmlElementTemplate(treeBuilder)) return false
+        val ranks = treeBuilder.openElementRanks
+        val rank = ranks.lastHtml("template")
+        val template = treeBuilder.elementStack[treeBuilder.openElementIndexOfRank(rank)]
+        return ranks.lastIntegrationPoint() < rank && template.templateContentNamespace != Namespaces.HTML
     }
 
     private fun TreeNode.isSVGScript(): Boolean = namespace == Namespaces.SVG && localName == "script"

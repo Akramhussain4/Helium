@@ -25,7 +25,7 @@
 
 package com.theakram.helium.treebuilder
 
-import com.theakram.helium.tree.ContentMarkers
+import com.theakram.helium.tree.Namespaces
 import com.theakram.helium.tree.NodeType
 import com.theakram.helium.tree.TreeNode
 
@@ -36,17 +36,9 @@ import com.theakram.helium.tree.TreeNode
 internal object ContentPatching {
 
     /**
-     * [fragmentContext] is the parser's fragment context element, or null if it isn't parsing a fragment.
-     * [contentMarkers] are the markers the parser has created.
-     *
      * Spec: https://html.spec.whatwg.org/multipage/scripting.html#prepare-content-patching
      */
-    fun prepareContentPatching(
-        scope: TreeNode,
-        template: TreeNode,
-        fragmentContext: TreeNode?,
-        contentMarkers: ContentMarkers
-    ): Boolean {
+    fun prepareContentPatching(scope: TreeNode, template: TreeNode, treeBuilder: TreeBuilder): Boolean {
         // Steps 1 and 3 (step 2 is about custom elements, which Helium doesn't have):
         val markerName = checkNotNull(template.getAttribute("for")) { "The template must have a for attribute" }
 
@@ -55,13 +47,15 @@ internal object ContentPatching {
 
         // Steps 5 and 6. The end marker is only looked for below, once the start marker is one that can be patched:
         // otherwise every template with this name would go through the nodes after it again.
-        val start = contentMarkers.first(scope, markerName) ?: return false
+        val start = treeBuilder.contentMarkers.first(scope, markerName) ?: return false
 
         // Step 7:
         var patchTarget = start.parent
 
         // Step 8:
-        if (patchTarget?.type == NodeType.DOCUMENT_FRAGMENT && patchTarget.host == null) patchTarget = fragmentContext
+        if (patchTarget?.type == NodeType.DOCUMENT_FRAGMENT && patchTarget.host == null) {
+            patchTarget = treeBuilder.contextElement
+        }
 
         // Step 9:
         if (patchTarget != null &&
@@ -73,10 +67,11 @@ internal object ContentPatching {
 
         val end = findEndMarker(start)
 
-        // Steps 10-14, without the template content namespace: the contents are always parsed as HTML
+        // Steps 10-14:
         template.insertionTarget = start.parent
         template.insertionStartMarker = start
         template.insertionEndMarker = end
+        template.templateContentNamespace = resolveParserContextNamespace(patchTarget, treeBuilder)
 
         // Step 15:
         if (start === end) return true
@@ -95,6 +90,27 @@ internal object ContentPatching {
 
         // Step 26:
         return true
+    }
+
+    /**
+     * Spec: https://html.spec.whatwg.org/multipage/parsing.html#resolve-a-parser-context-namespace
+     */
+    private fun resolveParserContextNamespace(node: TreeNode?, treeBuilder: TreeBuilder): String {
+        // Step 1:
+        val element = if (node?.type == NodeType.DOCUMENT_FRAGMENT) node.host else node
+        return when {
+            // Step 2:
+            element == null || element.type != NodeType.ELEMENT -> Namespaces.HTML
+            // Step 3:
+            element.isTemplate -> element.templateContentNamespace
+            // Step 4:
+            treeBuilder.isHTMLIntegrationPoint(element) -> Namespaces.HTML
+            // Step 5:
+            element.namespace == Namespaces.SVG -> Namespaces.SVG
+            element.namespace == Namespaces.MATHML -> Namespaces.MATHML
+            // Step 6:
+            else -> Namespaces.HTML
+        }
     }
 
     /**
