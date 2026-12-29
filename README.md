@@ -11,6 +11,11 @@ An HTML parser for Kotlin Multiplatform. It reads HTML the way browsers do. It h
   <img alt="Share of 1,931 browser HTML parsing tests passed: Helium 100%, jsoup 98.6%, Validator.nu 95.1%, Ksoup 78.9%" src="docs/parsing-tests-light.svg" width="720">
 </picture>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/parsing-speed-dark.svg">
+  <img alt="Parsing speed on the JVM in MB per second: Helium (unreleased) 114, jsoup 202, Validator.nu 32, Ksoup 163" src="docs/parsing-speed-light.svg" width="720">
+</picture>
+
 [How we measured this](CONTRIBUTING.md#parser-comparison)
 
 ## Install

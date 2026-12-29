@@ -70,7 +70,7 @@ To update the suites:
 
 ## Parser comparison
 
-The chart in the README shows how many
+The first chart in the README shows how many
 [browser parsing tests](https://github.com/web-platform-tests/wpt/tree/master/html/syntax/parsing/resources) each parser
 passes. Run `scripts/compare-parsers/run.sh` to measure it yourself.
 
@@ -86,8 +86,24 @@ passes. Run `scripts/compare-parsers/run.sh` to measure it yourself.
 - Validator.nu is the parser inside the Nu Html Checker.
 - Only trees count, not parse errors. Tests that need JavaScript, or scripting on or off, are left out.
 
-After a test or parser update, run the script again. Then update this table, the alt text in the README, and both
-`docs/parsing-tests-*.svg` files. Each bar is 440 × the share passed.
+The second chart shows how fast each parser is. To measure it yourself, save some pages and run
+`scripts/compare-parsers/run.sh page.html...` while nothing else is running.
+
+| Parser                | MB/s |
+|-----------------------|------|
+| Helium, unreleased    | 114  |
+| Helium 0.1.0          | 54   |
+| jsoup 1.24.1          | 202  |
+| Validator.nu 26.12.22 | 32   |
+| Ksoup 0.2.6           | 163  |
+
+- Measured on an Apple M5 with Java 21, in December 2026.
+- The pages are the [parsing](https://html.spec.whatwg.org/multipage/parsing.html) and
+  [form elements](https://html.spec.whatwg.org/multipage/form-elements.html) chapters of the HTML spec, 1.3 MB together.
+- Other pages, computers and platforms give other numbers.
+
+After a Helium release, or a test or parser update, run the script again. Then update the tables, the alt texts in the
+README, and the `docs/parsing-*.svg` files. The longest bar in each chart is 440 wide.
 
 ## License
 

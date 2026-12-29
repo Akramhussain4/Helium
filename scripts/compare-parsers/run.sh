@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Counts how many web-platform-tests tree construction tests Helium, jsoup, Validator.nu and Ksoup pass, for the
-# chart in README.md. Downloads the other parsers from Maven Central to build/compare-parsers. Needs Java 17+.
+# Compares Helium, jsoup, Validator.nu and Ksoup, for the charts in README.md. Downloads the other parsers from Maven
+# Central to build/compare-parsers. Needs Java 17+.
 #
-# Usage: scripts/compare-parsers/run.sh
+# Usage:
+#   scripts/compare-parsers/run.sh                counts the web-platform-tests tree construction tests they pass
+#   scripts/compare-parsers/run.sh page.html...   measures how fast they parse these pages, in MB/s
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -41,6 +43,22 @@ stdlib="$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/caches" -name "kotlin-stdlib-
 if [ -z "$stdlib" ]; then
     echo "Could not find kotlin-stdlib-$kotlin.jar in the Gradle cache" >&2
     exit 1
+fi
+
+if [ $# -gt 0 ]; then
+    # Each parser runs in its own JVM, five times, taking turns. The middle one of the five results counts.
+    # Bash turns off -e in $(), so it is set again to stop at the first error.
+    results="$(set -e; for _ in 1 2 3 4 5; do
+        for parser in Helium jsoup Validator.nu Ksoup; do
+            java -Xms2g -Xmx2g -Dfile.encoding=UTF-8 -cp "$helium:$stdlib$classpath" \
+                "$root/scripts/compare-parsers/ParserSpeed.java" "$parser" "$@"
+        done
+    done)"
+    for parser in Helium jsoup Validator.nu Ksoup; do
+        echo "$results" | awk -v parser="$parser" '$1 == parser { print $2 }' | sort -n | tr '\n' ' ' |
+            awk -v parser="$parser" '{ printf "%-14s%7.0f MB/s  (%.0f to %.0f)\n", parser, $3, $1, $5 }'
+    done
+    exit
 fi
 
 java -Dfile.encoding=UTF-8 -cp "$helium:$stdlib$classpath" "$root/scripts/compare-parsers/ParserComparison.java" \
