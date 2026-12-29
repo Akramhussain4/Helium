@@ -150,15 +150,14 @@ internal class TextRunTest {
 
     @Test
     fun `the time for a run does not grow with the length of the input`() {
-        fun fastestParse(runs: Int): Duration {
+        fun parseTime(runs: Int): Duration {
             val html = "<p>ab cd".repeat(runs)
-            return List(3) { measureTime { HTMLParser().parse(html) } }.min()
+            return measureTime { HTMLParser().parse(html) }
         }
-        // 8 times the runs take about 8 times as long, but 64 times if each run goes through the whole input, as it does
-        // with toCharArray on Wasm
-        val short = fastestParse(5_000)
-        val long = fastestParse(40_000)
-        assertTrue(long < short * 24, "5,000 runs take $short but 40,000 take $long")
+        // 8 times the runs take about 8 times as long, but up to 64 times if each run goes through the whole input, as it
+        // does with toCharArray on Wasm. A busy computer can make one try slow, but not all of them.
+        val tries = generateSequence { parseTime(10_000) to parseTime(80_000) }.take(5)
+        assertTrue(tries.any { (short, long) -> long < short * 24 }, "80,000 runs take over 24 times as long as 10,000")
     }
 
     @Test
