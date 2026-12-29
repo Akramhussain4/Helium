@@ -20,7 +20,7 @@ Set all three, because each stops something else:
 
 - `maxNodes` keeps the tree from filling the memory. 200,000 nodes take up to about 100 MB on the JVM.
 - `maxDepth` stops very deep trees, which can overflow the stack in code that goes through them recursively.
-- `maxInputLength` limits the parsing time. The slowest input we know of takes about 6 seconds with these limits.
+- `maxInputLength` limits the parsing time. The slowest input we know of takes about 4 seconds with these limits.
 
 ## Reporting a problem
 

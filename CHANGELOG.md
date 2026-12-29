@@ -4,6 +4,39 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `ParserLimits` limits the input length, nesting depth and number of nodes. The parser throws a
+  `ParserLimitExceededException` for input that goes over a limit. There are no limits by default
+- `ParseError.location` has the line, column and offset of an error in the original input
+- `TreeNode.descendants()`, `getElementById()`, `textContent` and a readable `toString()`
+
+### Changed
+
+- Parsing follows the HTML spec as of December 2026:
+  - `<selectedcontent>` leaves out scripts, frames, `embed` and `object`, and is updated in more cases
+  - `<selectedcontent>` in a `<select multiple>` has a copy of every option
+  - Options inside `<selectedcontent>` no longer belong to the `<select>`
+  - `<template for>` parses its contents as SVG or MathML when it patches an SVG or MathML element, and no longer
+    patches `annotation-xml` or MathML text elements
+  - Most unmatched end tags in SVG or MathML directly in a `<template>` are ignored
+  - Removing a form or a control resets form owners in more cases
+- `HTMLParser.parse` ignores a byte order mark at the start of the input
+- `HTMLParser.parseFragment` throws `IllegalArgumentException`, not `IllegalStateException`, for a target it can't
+  parse in
+- `TreeNode`'s `create` functions, and `setAttributeNS` with a prefix, throw `IllegalArgumentException` for names or
+  data that the DOM doesn't allow
+- Changing attributes of a node that isn't an element throws `IllegalStateException`
+- Parsing is faster, most of all for text and scripts
+
+### Fixed
+
+- `<template for>` and removing nodes no longer overflow the stack in very deep markup
+- Many inputs that took seconds or minutes now parse quickly, such as many unmatched `</h1>` tags in deep markup
+- Going through many siblings with `nextSibling` or `previousSibling` is no longer slow
+
 ## [0.1.0] - 2026-12-27
 
 - `HTMLParser.parse` parses documents and `HTMLParser.parseFragment` parses markup as an element's contents, following
@@ -20,4 +53,5 @@ All notable changes to this project are documented here. The format is based on
 - Deeply nested markup doesn't overflow the stack
 - Targets JVM, JS, Wasm and Kotlin/Native (Apple, Linux, Windows and Android NDK), with no dependencies
 
+[Unreleased]: https://github.com/Akramhussain4/Helium/compare/v0.1.0...master
 [0.1.0]: https://github.com/Akramhussain4/Helium/releases/tag/v0.1.0
