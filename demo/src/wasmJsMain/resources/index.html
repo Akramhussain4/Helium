@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Try Helium</title>
+    <meta name="description" content="A tiny browser made with Helium, an HTML parser for Kotlin Multiplatform. It draws Wikipedia with Compose, without a web view.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Try Helium">
+    <meta property="og:description" content="A tiny browser made with Helium, an HTML parser for Kotlin Multiplatform. It draws Wikipedia with Compose, without a web view.">
+    <meta property="og:url" content="https://akramhussain4.github.io/Helium/">
+    <meta property="og:image" content="https://akramhussain4.github.io/Helium/preview.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%231d5fbf'/><path d='M6 4.5 2.8 8 6 11.5M10 4.5 13.2 8 10 11.5' fill='none' stroke='white' stroke-width='1.7'/></svg>">
+    <link rel="preconnect" href="https://en.wikipedia.org" crossorigin>
+    <style>
+        html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
+        #app { position: absolute; inset: 0; }
+        #loading { position: absolute; inset: 0; display: grid; place-content: center; padding: 0 24px; text-align: center; font: 16px system-ui, sans-serif; color: #666; }
+    </style>
+    <script>
+        // Old browsers can't run Kotlin/Wasm, and the download can fail
+        function showStartError() {
+            const loading = document.getElementById('loading');
+            if (loading) loading.textContent = "Try Helium couldn't start. Reload the page, or update your browser if that doesn't help.";
+        }
+        window.addEventListener('error', showStartError, true);
+        window.addEventListener('unhandledrejection', showStartError);
+    </script>
+    <script src="demo.js" defer></script>
+</head>
+<body>
+    <div id="app"></div>
+    <p id="loading">Loading Try Helium…</p>
+    <noscript>Try Helium needs JavaScript to run in your browser.</noscript>
+</body>
+</html>

@@ -1,0 +1,52 @@
+name: Demo
+
+on:
+  push:
+    branches: [master]
+    paths: ['demo/**', '.github/workflows/demo.yml']
+  pull_request:
+    paths: ['demo/**', '.github/workflows/demo.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - run: ./gradlew -p demo jvmTest wasmJsBrowserDistribution
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: demo/build/dist/wasmJs/productionExecutable
+
+  # Needs GitHub Pages turned on, with GitHub Actions as its source (Settings → Pages)
+  deploy:
+    if: github.ref == 'refs/heads/master'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deployment
