@@ -33,11 +33,21 @@ class WptDifferencesTest {
     @Test
     fun `every listed case runs`() {
         namesOfRunCases.clear()
+        WptCssLangTest().`lang with wildcards and lists`()
+        WptCssLangTest().`lang with singleton subtags`()
+        WptCssOldTestsTest().`matching elements`()
+        WptCssOldTestsTest().`matching elements after the tree changes`()
+        WptCssParsingTest().part()
+        WptCssParsingTest().slotted()
+        WptCssPseudoClassTest().scope()
+        WptCssPseudoClassTest().`XML pages`()
         WptDomEscapesTest().`selectors with escapes match the ID`()
         WptDomQuerySelectorAllTest().`valid selectors in a document`()
         WptDomQuerySelectorAllTest().`valid selectors in a detached element`()
         WptDomQuerySelectorAllTest().`valid selectors in a fragment`()
         WptDomQuerySelectorAllTest().`valid selectors in an element of a document`()
+        WptHtmlPseudoClassesTest().`changed input types`()
+        WptHtmlPseudoClassesTest().`valid and invalid`()
         assertEquals(emptySet(), wptDifferences.keys - namesOfRunCases, "Listed cases that didn't run")
     }
 }
