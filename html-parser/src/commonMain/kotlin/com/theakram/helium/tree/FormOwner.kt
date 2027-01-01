@@ -45,7 +45,7 @@ internal val TreeNode.isListed: Boolean
 internal val TreeNode.formContentAttributeValue: String?
     get() = attributeList.firstOrNull { it.namespace == null && it.localName == "form" }?.value
 
-private fun TreeNode.isHtmlForm(): Boolean =
+internal fun TreeNode.isHtmlForm(): Boolean =
     type == NodeType.ELEMENT && namespace == Namespaces.HTML && localName == "form"
 
 /**
@@ -149,9 +149,10 @@ private fun TreeNode.setMayContainFormPart() {
 }
 
 /**
- * The elements a form element owns because the parser associated them with it, other than its descendants, for example
- * those in the cells of a table that the form is an empty child of. Removing the form leaves them behind, and keeping
- * them here spares looking for them in the whole tree. An element is only here while its parser inserted flag is set.
+ * The elements a form element owns because the parser associated them with it, when it isn't their nearest form, for
+ * example those in the cells of a table that the form is an empty child of. Removing the form leaves them behind, and
+ * keeping them here spares looking for them in the whole tree. An element is only here while its parser inserted flag
+ * is set.
  */
 internal class ElementsOutsideForm {
     val elements = LinkedHashSet<TreeNode>()
@@ -281,18 +282,13 @@ private fun TreeNode.formOwnerIndex(): FormOwnerIndex =
  */
 internal fun TreeNode.resetFormOwner() {
     // Steps 2 to 4:
-    // Every input a parser inserts outside a form comes here, so go up the tree once for both the form and the root
-    var nearestFormAncestor: TreeNode? = null
-    var root = this
-    while (true) {
-        root = root.parent ?: break
-        if (nearestFormAncestor == null && root.isHtmlForm()) nearestFormAncestor = root
-    }
+    val ancestors = parent?.ancestors()
+    val root = ancestors?.root ?: this
     val formAttribute = if (isListed) formContentAttributeValue else null
     val newForm = if (formAttribute != null && root.type == NodeType.DOCUMENT) {
         root.formOwnerIndex().formNamed(formAttribute)
     } else {
-        nearestFormAncestor
+        ancestors?.nearestForm
     }
 
     resetFormOwnerTo(newForm)
@@ -320,19 +316,17 @@ internal fun formOwnerNodeInserted(inserted: TreeNode) {
     if (inserted.mayContainFormPart) inserted.parent?.setMayContainFormPart()
 
     // Only form-associated elements and elements with an ID need anything, so a new element with neither, which is
-    // what the parser mostly inserts, is done without walking up to the root
+    // what the parser mostly inserts, is done without looking up its ancestors
     if (!inserted.mayContainFormPart && inserted.childList.isEmpty() && inserted.id == null) return
 
     // An element that the parser associated with a form is inserted on its own the first time. If it later stops being
     // a descendant of the form, one of the two was removed from the other's tree, which resets its form owner.
+    val ancestors = inserted.parent?.ancestors()
+    val root = ancestors?.root ?: inserted
     val parserOwner = if (inserted.parserInserted) inserted.formOwner else null
-    var isInParserOwner = false
-    var root = inserted
-    while (true) {
-        root = root.parent ?: break
-        if (root === parserOwner) isInParserOwner = true
-    }
-    if (parserOwner != null && !isInParserOwner) {
+    // If the form is further up than another one, adding the element is needless but harmless: removing the form skips
+    // the elements that leave with it
+    if (parserOwner != null && parserOwner !== ancestors?.nearestForm) {
         val outside = parserOwner.elementsOutsideForm
             ?: ElementsOutsideForm().also { parserOwner.elementsOutsideForm = it }
         outside.elements.add(inserted)

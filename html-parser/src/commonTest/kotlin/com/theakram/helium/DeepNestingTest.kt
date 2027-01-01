@@ -29,6 +29,9 @@ import com.theakram.helium.tree.TreeNode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
  * Deeply nested markup, which the parser must handle without recursing and in time proportional to its length: each of
@@ -55,6 +58,59 @@ internal class DeepNestingTest {
     @Test
     fun `nested foreign elements parse in linear time`() =
         assertEquals(DEPTH + 1, depthOf(body("<svg>" + "<g>".repeat(DEPTH))))
+
+    @Test
+    fun `nested form controls parse in linear time`() {
+        for (name in listOf("fieldset", "object")) {
+            val body = body("<$name>".repeat(DEPTH))
+            assertEquals(DEPTH, depthOf(body))
+            assertNull(deepestFirstChild(body).formOwner)
+        }
+    }
+
+    @Test
+    fun `form controls nested in a form parse in linear time`() {
+        val body = body("<form>" + "<fieldset>".repeat(DEPTH))
+        assertSame(body.children.single(), deepestFirstChild(body).formOwner)
+    }
+
+    @Test
+    fun `form controls nested in a table whose form is empty parse in linear time`() {
+        val body = body("<table><form><tr><td>" + "<fieldset>".repeat(DEPTH))
+        val form = body.descendants().first { it.localName == "form" }
+        val fieldsets = body.descendants().filter { it.localName == "fieldset" }.toList()
+        assertEquals(DEPTH, fieldsets.size)
+        assertTrue(fieldsets.all { it.formOwner === form })
+    }
+
+    @Test
+    fun `form controls at every level of a deep tree parse in linear time`() {
+        // The form's end tag leaves it open, so that the inputs after it look for their form owner in the tree
+        val body = body("<form><div></form>" + "<div>".repeat(DEPTH) + "<input></div>".repeat(DEPTH))
+        val inputs = body.descendants().filter { it.localName == "input" }.toList()
+        assertEquals(DEPTH, inputs.size)
+        assertTrue(inputs.all { it.formOwner === body.children.single() })
+    }
+
+    @Test
+    fun `form controls outside their form in many nested forms parse in linear time`() {
+        val forms = "<form><div></form>".repeat(DEPTH)
+        for (lastForm in listOf("<table><form><tr><td>", "<div><form>x</div>")) {
+            val body = body(forms + lastForm + "<input>".repeat(DEPTH))
+            val form = body.descendants().last { it.localName == "form" }
+            val inputs = body.descendants().filter { it.localName == "input" }.toList()
+            assertEquals(DEPTH, inputs.size)
+            assertTrue(inputs.all { it.formOwner === form })
+        }
+    }
+
+    @Test
+    fun `nested elements with IDs parse in linear time`() {
+        // The form attribute makes the parser keep track of the IDs
+        val body = body("<input form=a><form id=a>" + (0 until DEPTH).joinToString("") { "<div id=$it>" })
+        assertSame(body.children.last(), body.children.first().formOwner)
+        assertEquals("${DEPTH - 1}", deepestFirstChild(body.children.last()).getAttribute("id"))
+    }
 
     @Test
     fun `nested templates parse in linear time`() =
