@@ -35,7 +35,7 @@ import com.theakram.helium.util.Chars
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#comment-state
  */
-internal data object Comment : TokenizationState {
+internal data object Comment : TokenizationState() {
 
     private val ordinaryCharacters = OrdinaryCharacters(otherEntries = "<-")
 

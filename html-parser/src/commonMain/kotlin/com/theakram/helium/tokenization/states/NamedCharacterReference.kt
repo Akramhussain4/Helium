@@ -34,7 +34,7 @@ import com.theakram.helium.util.isAsciiAlphaNumeric
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#named-character-reference-state
  */
-internal data object NamedCharacterReference : TokenizationState {
+internal data object NamedCharacterReference : TokenizationState() {
 
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         // "Consume the maximum number of characters possible, where the consumed characters are one of the

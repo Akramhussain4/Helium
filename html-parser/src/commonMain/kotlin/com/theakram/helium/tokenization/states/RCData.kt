@@ -35,7 +35,7 @@ import com.theakram.helium.util.Chars
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#rcdata-state
  */
-internal data object RCData : TokenizationState {
+internal data object RCData : TokenizationState() {
 
     private val ordinaryCharacters = OrdinaryCharacters(otherEntries = "&<")
 

@@ -35,7 +35,7 @@ import com.theakram.helium.util.Chars
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#script-data-escaped-state
  */
-internal data object ScriptDataEscaped : TokenizationState {
+internal data object ScriptDataEscaped : TokenizationState() {
 
     private val ordinaryCharacters = OrdinaryCharacters(otherEntries = "-<")
 

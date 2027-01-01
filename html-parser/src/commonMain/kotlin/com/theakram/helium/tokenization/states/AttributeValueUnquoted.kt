@@ -36,7 +36,7 @@ import com.theakram.helium.util.isWhiteSpace
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#attribute-value-(unquoted)-state
  */
-internal data object AttributeValueUnquoted : TokenizationState {
+internal data object AttributeValueUnquoted : TokenizationState() {
 
     private val ordinaryCharacters = OrdinaryCharacters(otherEntries = OrdinaryCharacters.WHITESPACE + "&>\"'<=`")
 

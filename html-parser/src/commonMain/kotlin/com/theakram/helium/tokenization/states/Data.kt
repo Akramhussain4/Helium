@@ -35,7 +35,7 @@ import com.theakram.helium.tokenization.util.OrdinaryCharacters
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#data-state
  */
-internal data object Data : TokenizationState {
+internal data object Data : TokenizationState() {
 
     private val ordinaryCharacters = OrdinaryCharacters(otherEntries = "&<")
 

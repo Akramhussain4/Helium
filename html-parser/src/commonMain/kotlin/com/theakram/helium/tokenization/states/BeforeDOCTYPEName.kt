@@ -34,7 +34,7 @@ import com.theakram.helium.util.Chars
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#before-doctype-name-state
  */
-internal data object BeforeDOCTYPEName : TokenizationState {
+internal data object BeforeDOCTYPEName : TokenizationState() {
 
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {

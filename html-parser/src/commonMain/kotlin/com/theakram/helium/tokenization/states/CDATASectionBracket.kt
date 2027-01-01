@@ -33,7 +33,7 @@ import com.theakram.helium.util.Chars
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#cdata-section-bracket-state
  */
-internal data object CDATASectionBracket : TokenizationState {
+internal data object CDATASectionBracket : TokenizationState() {
 
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {

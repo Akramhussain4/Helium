@@ -35,7 +35,7 @@ import com.theakram.helium.tokenization.util.OrdinaryCharacters
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#attribute-value-(double-quoted)-state
  */
-internal data object AttributeValueDoubleQuoted : TokenizationState {
+internal data object AttributeValueDoubleQuoted : TokenizationState() {
 
     private val ordinaryCharacters = OrdinaryCharacters(otherEntries = "\"&")
 

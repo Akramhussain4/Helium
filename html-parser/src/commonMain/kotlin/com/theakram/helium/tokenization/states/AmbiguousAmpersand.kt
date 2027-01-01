@@ -36,7 +36,7 @@ import com.theakram.helium.util.isAsciiAlphaNumeric
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#ambiguous-ampersand-state
  */
-internal data object AmbiguousAmpersand : TokenizationState {
+internal data object AmbiguousAmpersand : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.isAsciiAlphaNumeric() -> {

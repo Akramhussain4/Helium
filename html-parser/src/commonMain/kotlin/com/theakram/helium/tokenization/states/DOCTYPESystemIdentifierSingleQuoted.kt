@@ -34,7 +34,7 @@ import com.theakram.helium.util.Chars
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#doctype-system-identifier-(single-quoted)-state
  */
-internal data object DOCTYPESystemIdentifierSingleQuoted : TokenizationState {
+internal data object DOCTYPESystemIdentifierSingleQuoted : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         val builder = tokenizer.docTypeBuilder
         return when {

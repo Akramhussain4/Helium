@@ -34,7 +34,7 @@ import com.theakram.helium.util.isWhiteSpace
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#before-attribute-name-state
  */
-internal data object BeforeAttributeName : TokenizationState {
+internal data object BeforeAttributeName : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.isWhiteSpace() -> switchTo(this)
