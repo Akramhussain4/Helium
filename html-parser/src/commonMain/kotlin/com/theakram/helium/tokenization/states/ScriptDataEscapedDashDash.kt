@@ -34,7 +34,7 @@ import com.theakram.helium.util.Chars
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#script-data-escaped-dash-dash-state
  */
-internal data object ScriptDataEscapedDashDash : TokenizationState {
+internal data object ScriptDataEscapedDashDash : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.IS(Chars.HyphenMinus) -> {

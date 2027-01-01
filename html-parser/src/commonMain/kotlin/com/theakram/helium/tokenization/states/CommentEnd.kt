@@ -33,7 +33,7 @@ import com.theakram.helium.util.Chars
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#comment-end-state
  */
-internal data object CommentEnd : TokenizationState {
+internal data object CommentEnd : TokenizationState() {
 
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {

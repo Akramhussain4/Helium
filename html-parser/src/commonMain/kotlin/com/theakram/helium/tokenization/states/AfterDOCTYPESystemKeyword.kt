@@ -33,7 +33,7 @@ import com.theakram.helium.util.Chars
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#after-doctype-system-keyword-state
  */
-internal data object AfterDOCTYPESystemKeyword : TokenizationState {
+internal data object AfterDOCTYPESystemKeyword : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         val builder = tokenizer.docTypeBuilder
         return when {

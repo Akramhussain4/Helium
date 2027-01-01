@@ -39,6 +39,10 @@ internal class TagTokenTest {
         return tokens.filterNot { it is Token.EOF } to errors
     }
 
+    private fun tags(html: String): List<Pair<String, Map<String, String>>> = tokenize(html).first.map { token ->
+        if (token is Token.StartTag) token.name to token.attributes else (token as Token.EndTag).let { it.name to it.attributes }
+    }
+
     @Test
     fun `a duplicate attribute is removed with its value and later attributes are kept`() {
         val (tokens, errors) = tokenize("<a x=1 x=2 y=3>")
@@ -98,5 +102,60 @@ internal class TagTokenTest {
             .findChildElement("html")!!.findChildElement("body")!!.children.single()
 
         assertEquals("<b>x</b>", textarea.children.single().data)
+    }
+
+    @Test
+    fun `names with the same hash stay apart`() {
+        // "ap" and "c2" have the same hash, as do all combinations of them
+        val names = listOf("apap", "apc2", "c2ap", "c2c2", "ap", "c2", "a", "a".repeat(32), "a".repeat(33), "a\uD83D\uDE00")
+            .flatMap { name -> listOf(name, "x$name") } + (0 until 2000).map { "n$it" }
+        val input = (names + names).joinToString("") { "<t-$it $it=1></t-$it>" }
+
+        val expected = (names + names).flatMap { listOf("t-$it" to listOf(it), "t-$it" to emptyList()) }
+        assertEquals(expected, tags(input).map { (name, attributes) -> name to attributes.keys.toList() })
+    }
+
+    @Test
+    fun `a duplicate is found among any number of attributes`() {
+        for (count in 1..20) {
+            for (repeated in 0 until count) {
+                val input = "<p " + (0 until count).joinToString(" ") { "a$it=$it" } + " a$repeated=x a$repeated b=y>"
+                val (tokens, errors) = tokenize(input)
+
+                assertEquals(listOf("duplicate-attribute", "duplicate-attribute"), errors)
+                assertEquals(
+                    (0 until count).map { "a$it" to "$it" } + ("b" to "y"),
+                    (tokens.first() as Token.StartTag).attributes.toList()
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `two tags can have the same attributes`() {
+        val attributes = (0 until 20).joinToString(" ") { "a$it=$it" }
+        val (tokens, errors) = tokenize("<a $attributes><b $attributes>")
+
+        assertEquals(emptyList(), errors)
+        assertEquals(List(2) { (0 until 20).associate { "a$it" to "$it" } }, tokens.map { (it as Token.StartTag).attributes })
+    }
+
+    @Test
+    fun `nothing of an earlier tag is left in a later one`() {
+        val long = "v".repeat(3000)
+        val input = "<a x=1 y='2' y=3 $long=$long>" + "<b x y=''><c z=$long z=4 w>" +
+                "<d " + (0 until 40).joinToString(" ") { "k$it=$it" } + "></d q=5><e x r>"
+
+        assertEquals(
+            listOf(
+                "a" to mapOf("x" to "1", "y" to "2", long to long),
+                "b" to mapOf("x" to "", "y" to ""),
+                "c" to mapOf("z" to long, "w" to ""),
+                "d" to (0 until 40).associate { "k$it" to "$it" },
+                "d" to mapOf("q" to "5"),
+                "e" to mapOf("x" to "", "r" to "")
+            ),
+            tags(input)
+        )
     }
 }

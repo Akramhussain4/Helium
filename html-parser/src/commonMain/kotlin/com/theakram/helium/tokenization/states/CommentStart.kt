@@ -32,7 +32,7 @@ import com.theakram.helium.util.Chars
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#comment-start-state
  */
-internal data object CommentStart : TokenizationState {
+internal data object CommentStart : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.IS(Chars.HyphenMinus) -> switchTo(CommentStartDash)

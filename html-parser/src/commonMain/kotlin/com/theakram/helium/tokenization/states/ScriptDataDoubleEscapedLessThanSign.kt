@@ -33,7 +33,7 @@ import com.theakram.helium.util.Chars
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#script-data-double-escaped-less-than-sign-state
  */
-internal data object ScriptDataDoubleEscapedLessThanSign : TokenizationState {
+internal data object ScriptDataDoubleEscapedLessThanSign : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.IS(Chars.Solidus) -> {

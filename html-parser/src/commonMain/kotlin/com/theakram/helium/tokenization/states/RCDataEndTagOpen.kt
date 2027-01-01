@@ -32,7 +32,7 @@ import com.theakram.helium.util.isAsciiAlpha
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#rcdata-end-tag-open-state
  */
-internal data object RCDataEndTagOpen : TokenizationState {
+internal data object RCDataEndTagOpen : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.isAsciiAlpha() -> {
