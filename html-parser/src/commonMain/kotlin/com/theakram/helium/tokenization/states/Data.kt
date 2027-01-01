@@ -60,8 +60,7 @@ internal data object Data : TokenizationState() {
             }
 
             else -> {
-                tokenizer.emitToken(Token.Character(codePoint))
-                tokenizer.emitRun(ordinaryCharacters)
+                tokenizer.emitRun(ordinaryCharacters, codePoint)
                 continueInCurrentState()
             }
         }

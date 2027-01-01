@@ -55,8 +55,7 @@ internal data object RawText : TokenizationState() {
             }
 
             else -> {
-                tokenizer.emitToken(Token.Character(codePoint))
-                tokenizer.emitRun(ordinaryCharacters)
+                tokenizer.emitRun(ordinaryCharacters, codePoint)
                 continueInCurrentState()
             }
         }
