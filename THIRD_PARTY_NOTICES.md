@@ -1,7 +1,8 @@
 # Third-Party Notices
 
 Helium is licensed under the MIT License (see [LICENSE](LICENSE)). It includes
-or is derived from the following third-party material.
+or is derived from the following third-party material. The `helium-select` module
+has [its own notices](helium-select/THIRD_PARTY_NOTICES.md).
 
 ## WHATWG HTML Living Standard
 

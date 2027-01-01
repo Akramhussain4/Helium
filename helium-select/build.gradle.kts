@@ -22,15 +22,16 @@ kotlin {
         }
     }
 
-    // Tests only run in Node, not in browsers
+    // Tests only run in Node, not in browsers.
+    // Mocha's default 2s timeout is too short for the largest tests on slow CI hosts.
     js {
         browser { testTask { enabled = false } }
-        nodejs()
+        nodejs { testTask { useMocha { timeout = "5m" } } }
     }
     @OptIn(ExperimentalWasmDsl::class)
     wasmJs {
         browser { testTask { enabled = false } }
-        nodejs()
+        nodejs { testTask { useMocha { timeout = "5m" } } }
     }
 
     iosArm64()
@@ -72,7 +73,7 @@ kotlin {
 tasks.named<Jar>("jvmJar") {
     manifest { attributes("Automatic-Module-Name" to "com.theakram.helium.select") }
     // In a folder of their own, since Android builds fail when two libraries have a file with the same path
-    from(rootProject.file("LICENSE")) { into("META-INF/helium-select") }
+    from(files(rootProject.file("LICENSE"), "THIRD_PARTY_NOTICES.md")) { into("META-INF/helium-select") }
 }
 
 dokka {
