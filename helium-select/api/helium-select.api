@@ -1,3 +1,10 @@
 public final class com/theakram/helium/select/SelectorSyntaxException : java/lang/IllegalArgumentException {
 }
 
+public final class com/theakram/helium/select/SelectorsKt {
+	public static final fun closest (Lcom/theakram/helium/tree/TreeNode;Ljava/lang/String;)Lcom/theakram/helium/tree/TreeNode;
+	public static final fun matches (Lcom/theakram/helium/tree/TreeNode;Ljava/lang/String;)Z
+	public static final fun querySelector (Lcom/theakram/helium/tree/TreeNode;Ljava/lang/String;)Lcom/theakram/helium/tree/TreeNode;
+	public static final fun querySelectorAll (Lcom/theakram/helium/tree/TreeNode;Ljava/lang/String;)Ljava/util/List;
+}
+
