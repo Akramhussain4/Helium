@@ -36,7 +36,7 @@ import com.theakram.helium.util.isAsciiAlphaNumeric
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#processing-instruction-target-state
  */
-internal data object ProcessingInstructionTarget : TokenizationState {
+internal data object ProcessingInstructionTarget : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.IS(Chars.Tab) ||

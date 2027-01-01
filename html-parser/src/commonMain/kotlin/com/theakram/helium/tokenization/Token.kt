@@ -25,6 +25,14 @@
 
 package com.theakram.helium.tokenization
 
+private const val KNOWN_NAMES_SIZE = 128
+private const val MAX_KNOWN_NAME_LENGTH = 32
+private const val MAX_SPARE_ATTRIBUTES = 16
+private const val MAX_SPARE_LENGTH = 1024
+
+// Comparing a few names with each other is cheaper than hashing them
+private const val MAX_ATTRIBUTES_TO_COMPARE = 8
+
 internal sealed interface Token {
 
     data class DocType(
@@ -107,7 +115,15 @@ internal class TagTokenBuilder {
     val name = StringBuilder()
     var selfClosing: Boolean = false
     private val attributes = mutableListOf<AttributeBuilder>()
+
+    // The names of the attributes, only filled when there are more than MAX_ATTRIBUTES_TO_COMPARE
     private val attributeNames = HashSet<String>()
+
+    // Builders of earlier tags to use again, without long ones, which would keep their memory
+    private val spareAttributes = mutableListOf<AttributeBuilder>()
+
+    // Tag and attribute names seen before, by hash, since most pages repeat a few names
+    private val knownNames = arrayOfNulls<String>(KNOWN_NAMES_SIZE)
 
     // The attribute being built, or null until the tag has one. One removed as a duplicate stays here, so the rest of
     // it is consumed and dropped.
@@ -124,6 +140,14 @@ internal class TagTokenBuilder {
         this.isStartTag = isStartTag
         name.clear()
         selfClosing = false
+        for (attribute in attributes) {
+            if (spareAttributes.size == MAX_SPARE_ATTRIBUTES) break
+            if (attribute.name.length <= MAX_SPARE_LENGTH && attribute.value.length <= MAX_SPARE_LENGTH) {
+                attribute.name.clear()
+                attribute.value.clear()
+                spareAttributes += attribute
+            }
+        }
         attributes.clear()
         attributeNames.clear()
         attributeBeingBuilt = null
@@ -131,7 +155,7 @@ internal class TagTokenBuilder {
 
     /** "Start a new attribute in the current tag token": its name and value are the empty string. */
     fun startNewAttribute() {
-        val attribute = AttributeBuilder()
+        val attribute = spareAttributes.removeLastOrNull() ?: AttributeBuilder()
         attributeBeingBuilt = attribute
         attributes += attribute
     }
@@ -144,11 +168,39 @@ internal class TagTokenBuilder {
      */
     fun removeCurrentAttributeIfDuplicate(): Boolean {
         val attribute = currentAttribute
-        attribute.completeName = attribute.name.toString()
-        if (attributeNames.add(attribute.completeName)) return false
+        attribute.completeName = nameOf(attribute.name)
+        if (isNewName(attribute.completeName)) return false
         // The current attribute is always the one added last
         attributes.removeAt(attributes.lastIndex)
         return true
+    }
+
+    private fun isNewName(name: String): Boolean {
+        val others = attributes.lastIndex
+        if (others <= MAX_ATTRIBUTES_TO_COMPARE) {
+            for (index in 0 until others) {
+                if (attributes[index].completeName == name) return false
+            }
+            return true
+        }
+        if (attributeNames.isEmpty()) {
+            for (index in 0 until others) attributeNames += attributes[index].completeName
+        }
+        return attributeNames.add(name)
+    }
+
+    private fun nameOf(builder: StringBuilder): String {
+        if (builder.length > MAX_KNOWN_NAME_LENGTH) return builder.toString()
+        var hash = 0
+        for (index in builder.indices) hash = hash * 31 + builder[index].code
+        val slot = (hash xor (hash ushr 7)) and (KNOWN_NAMES_SIZE - 1)
+        val known = knownNames[slot]
+        if (known != null && known.length == builder.length) {
+            var index = 0
+            while (index < known.length && known[index] == builder[index]) index++
+            if (index == known.length) return known
+        }
+        return builder.toString().also { knownNames[slot] = it }
     }
 
     fun build(): Token {
@@ -157,9 +209,9 @@ internal class TagTokenBuilder {
             attributes.associate { it.completeName to it.value.toString() }
         }
         return if (isStartTag) {
-            Token.StartTag(name = name.toString(), selfClosing = selfClosing, attributes = attributes)
+            Token.StartTag(name = nameOf(name), selfClosing = selfClosing, attributes = attributes)
         } else {
-            Token.EndTag(name = name.toString(), selfClosing = selfClosing, attributes = attributes)
+            Token.EndTag(name = nameOf(name), selfClosing = selfClosing, attributes = attributes)
         }
     }
 }

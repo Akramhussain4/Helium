@@ -34,7 +34,7 @@ import com.theakram.helium.util.isAsciiAlpha
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#end-tag-open-state
  */
-internal data object EndTagOpen : TokenizationState {
+internal data object EndTagOpen : TokenizationState() {
 
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {

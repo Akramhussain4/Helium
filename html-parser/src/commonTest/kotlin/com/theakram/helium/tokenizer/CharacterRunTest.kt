@@ -43,7 +43,8 @@ internal class CharacterRunTest {
         input: String,
         state: TokenizerStateType = TokenizerStateType.DATA,
         lastStartTag: String = "",
-        isForeign: Boolean = false
+        isForeign: Boolean = false,
+        onCharacterRun: (String, Int, Int) -> Boolean = { _, _, _ -> false }
     ): List<String> {
         val trace = mutableListOf<String>()
         lateinit var tokenizer: Tokenizer
@@ -60,7 +61,8 @@ internal class CharacterRunTest {
                 trace += "$text@${tokenizer.currentPosition}"
             },
             onParseError = { code, position -> trace += "$code@$position" },
-            hasForeignAdjustedCurrentNode = { isForeign }
+            hasForeignAdjustedCurrentNode = { isForeign },
+            onCharacterRun = onCharacterRun
         )
         tokenizer.switchState(state)
         tokenizer.lastStartTagName = lastStartTag
@@ -248,5 +250,53 @@ internal class CharacterRunTest {
             HTMLParser().parse("<pre>\r\n\n\r\nab").findChildElement("html")!!.findChildElement("body")!!
                 .findChildElement("pre")!!.children.single().data
         )
+    }
+
+    @Test
+    fun `a run includes its first character`() {
+        val runs = mutableListOf<String>()
+        val tokens = trace("ab\u0001cd&amp;e\uD83D\uDE00f\u0000g", onCharacterRun = { input, start, end ->
+            runs += input.substring(start, end)
+            true
+        })
+
+        assertEquals(listOf("ab", "cd", "e", "f", "g"), runs)
+        assertEquals(
+            listOf(
+                "control-character-in-input-stream@2", "U+1@2", "&@10", "U+1F600@11",
+                "unexpected-null-character@14", "U+0@14", "EOF@16"
+            ),
+            tokens
+        )
+    }
+
+    @Test
+    fun `the rest of a run can be taken at any of its characters`() {
+        for (taken in 0..4) {
+            var rest = ""
+            val tokens = trace("abcd\r\n<", onCharacterRun = { input, start, end ->
+                (start == taken).also { if (it) rest = input.substring(start, end) }
+            })
+            val emitted = listOf("a@0", "b@1", "c@2", "d@3", "U+A@4").take(taken)
+
+            assertEquals("abcd\n".drop(taken), rest)
+            assertEquals(emitted + listOf("eof-before-tag-name@6", "<@6", "EOF@6"), tokens)
+        }
+    }
+
+    @Test
+    fun `the end of the input ends a run in every text state`() {
+        for (state in TokenizerStateType.entries) {
+            assertEquals(listOf("EOF@0"), trace("", state), "$state")
+            assertEquals(listOf("a@0", "EOF@1"), trace("a", state), "$state")
+            assertEquals(listOf("a@0", "U+A@1", "U+A@2", "EOF@3"), trace("a\r\n\r", state), "$state")
+        }
+        for (script in listOf("<!--a", "<!--<script>a")) {
+            assertEquals(
+                listOf("a@${script.length - 1}", "eof-in-script-html-comment-like-text@${script.length}", "EOF@${script.length}"),
+                trace(script, TokenizerStateType.SCRIPT_DATA).takeLast(3)
+            )
+        }
+        assertEquals(listOf("a@9", "eof-in-cdata@10", "EOF@10"), trace("<![CDATA[a", isForeign = true))
     }
 }

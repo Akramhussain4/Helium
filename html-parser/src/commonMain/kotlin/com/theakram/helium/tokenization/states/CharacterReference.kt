@@ -35,7 +35,7 @@ import com.theakram.helium.util.isAsciiAlphaNumeric
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#character-reference-state
  */
-internal data object CharacterReference : TokenizationState {
+internal data object CharacterReference : TokenizationState() {
 
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         tokenizer.tempBuffer.clear()

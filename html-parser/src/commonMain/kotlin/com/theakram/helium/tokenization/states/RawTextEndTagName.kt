@@ -37,7 +37,7 @@ import com.theakram.helium.util.isAsciiUpperAlpha
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#rawtext-end-tag-name-state
  */
-internal data object RawTextEndTagName : TokenizationState {
+internal data object RawTextEndTagName : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.IS(Chars.Tab) ||

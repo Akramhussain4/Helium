@@ -34,7 +34,7 @@ import com.theakram.helium.util.isAsciiAlpha
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#script-data-escaped-less-than-sign-state
  */
-internal data object ScriptDataEscapedLessThanSign : TokenizationState {
+internal data object ScriptDataEscapedLessThanSign : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.IS(Chars.Solidus) -> {

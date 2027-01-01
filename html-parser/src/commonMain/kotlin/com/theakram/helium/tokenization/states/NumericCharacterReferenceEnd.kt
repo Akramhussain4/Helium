@@ -37,7 +37,7 @@ import com.theakram.helium.util.isSurrogate
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#numeric-character-reference-end-state
  */
-internal data object NumericCharacterReferenceEnd : TokenizationState {
+internal data object NumericCharacterReferenceEnd : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         // Check the character reference code. Each check reads the code as the checks before it left it, so a
         // null character reference becomes U+FFFD before the control check runs.

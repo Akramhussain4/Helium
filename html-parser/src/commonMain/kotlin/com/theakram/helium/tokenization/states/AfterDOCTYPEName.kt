@@ -35,7 +35,7 @@ import com.theakram.helium.util.equalsAsciiCaseInsensitive
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#after-doctype-name-state
  */
-internal data object AfterDOCTYPEName : TokenizationState {
+internal data object AfterDOCTYPEName : TokenizationState() {
 
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         val builder = tokenizer.docTypeBuilder

@@ -32,7 +32,7 @@ import com.theakram.helium.util.Chars
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#comment-less-than-sign-bang-state
  */
-internal data object CommentLessThanSignBang : TokenizationState {
+internal data object CommentLessThanSignBang : TokenizationState() {
 
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {

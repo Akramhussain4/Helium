@@ -33,7 +33,7 @@ import com.theakram.helium.util.Chars
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#rawtext-less-than-sign-state
  */
-internal data object RawTextLessThanSign : TokenizationState {
+internal data object RawTextLessThanSign : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.IS(Chars.Solidus) -> {

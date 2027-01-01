@@ -163,15 +163,18 @@ internal class Tokenizer(
     }
 
     /**
-     * Consumes the run of [ordinary] characters after the current input character and emits each one as a character
-     * token, as the current state would one character at a time. Tree construction can process the rest of the run at
-     * once instead, if that gives the same result. Tree construction only switches the tokenizer to another state for a
-     * start tag, so the state stays the same during the run.
+     * Emits [codePoint], the current input character, as a character token. If it starts a run of [ordinary]
+     * characters, consumes the run and emits each one, as the current state would one character at a time. Tree
+     * construction can process the rest of the run at once instead, if that gives the same result. Tree construction
+     * only switches the tokenizer to another state for a start tag, so the state stays the same during the run.
      */
-    fun emitRun(ordinary: OrdinaryCharacters) {
-        val start = currentPosition + currentCharacterLength
+    fun emitRun(ordinary: OrdinaryCharacters, codePoint: Int) {
+        val start = currentPosition
         val end = ordinary.endOfRun(htmlBuffer, start)
-        if (end == start) return
+        if (end == start) {
+            onTokenEmitted(Token.Character(codePoint))
+            return
+        }
         currentCharacterLength = 1
         checkedPosition = end
         for (position in start until end) {

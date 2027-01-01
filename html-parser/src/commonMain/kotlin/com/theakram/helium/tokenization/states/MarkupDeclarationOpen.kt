@@ -33,7 +33,7 @@ import com.theakram.helium.util.equalsAsciiCaseInsensitive
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#markup-declaration-open-state
  */
-internal data object MarkupDeclarationOpen : TokenizationState {
+internal data object MarkupDeclarationOpen : TokenizationState() {
 
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         if (codePoint == -1) {

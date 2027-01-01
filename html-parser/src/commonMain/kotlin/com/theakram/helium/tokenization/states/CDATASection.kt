@@ -35,7 +35,7 @@ import com.theakram.helium.util.Chars
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#cdata-section-state
  */
-internal data object CDATASection : TokenizationState {
+internal data object CDATASection : TokenizationState() {
 
     private val ordinaryCharacters = OrdinaryCharacters(otherEntries = "]")
 
@@ -50,8 +50,7 @@ internal data object CDATASection : TokenizationState {
             }
 
             else -> {
-                tokenizer.emitToken(Token.Character(codePoint))
-                tokenizer.emitRun(ordinaryCharacters)
+                tokenizer.emitRun(ordinaryCharacters, codePoint)
                 continueInCurrentState()
             }
         }

@@ -30,15 +30,17 @@ import com.theakram.helium.tokenization.states.StateTransition.ContinueInCurrent
 import com.theakram.helium.tokenization.states.StateTransition.ReconsumeIn
 
 /** A state of the tokenizer. As a [StateTransition] it means "switch to this state", so that switching allocates nothing. */
-internal interface TokenizationState : StateTransition {
-    fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition
+internal abstract class TokenizationState : StateTransition {
+    val reconsume = ReconsumeIn(this)
+
+    abstract fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition
 }
 
 internal sealed interface StateTransition {
     data object ContinueInCurrentState : StateTransition
-    data class ReconsumeIn(val newState: TokenizationState) : StateTransition
+    class ReconsumeIn(val newState: TokenizationState) : StateTransition
 }
 
 internal fun continueInCurrentState(): StateTransition = ContinueInCurrentState
 internal fun switchTo(state: TokenizationState): StateTransition = state
-internal fun reconsumeIn(state: TokenizationState): StateTransition = ReconsumeIn(state)
+internal fun reconsumeIn(state: TokenizationState): StateTransition = state.reconsume

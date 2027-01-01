@@ -34,7 +34,7 @@ import com.theakram.helium.util.Chars
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#processing-instruction-data-state
  */
-internal data object ProcessingInstructionData : TokenizationState {
+internal data object ProcessingInstructionData : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.IS(Chars.QuestionMark) -> switchTo(ProcessingInstructionQuestionable)
