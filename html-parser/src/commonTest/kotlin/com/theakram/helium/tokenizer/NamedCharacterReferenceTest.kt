@@ -28,6 +28,9 @@ package com.theakram.helium.tokenizer
 import com.theakram.helium.TEST_RESOURCES_DIR
 import com.theakram.helium.tokenization.Token
 import com.theakram.helium.tokenization.Tokenizer
+import com.theakram.helium.tokenization.util.appendNamedCharacterReference
+import com.theakram.helium.tokenization.util.findNamedCharacterReference
+import com.theakram.helium.tokenization.util.namedCharacterReferenceLength
 import com.theakram.helium.tokenizer.helpers.Json
 import com.theakram.helium.util.appendUnicode
 import com.theakram.helium.util.isAsciiAlphaNumeric
@@ -105,6 +108,28 @@ internal class NamedCharacterReferenceTest {
             val unclosed = tokenize("$before&$input") { tokenizer, _ -> tokenizer.currentAttributeValue.toString() }
             assertEquals(expected.characters, unclosed.characters, "$before&$input")
             assertEquals(expected.errors + ("eof-in-tag" to before.length + 1 + input.length), unclosed.errors, "$before&$input")
+        }
+    }
+
+    @Test
+    fun `every name in the table gives its characters`() {
+        assertEquals(2231, entities.size)
+        for ((name, characters) in entities) {
+            val match = findNamedCharacterReference("&$name", 1)
+            assertEquals(name.length, namedCharacterReferenceLength(match), name)
+            assertEquals(characters, buildString { appendNamedCharacterReference(match) }, name)
+        }
+    }
+
+    @Test
+    fun `the longest name is found after every prefix of a name`() {
+        for (input in inputs()) {
+            // A tilde and a space separate the entries of the table
+            for (end in listOf("", " ", "~", "\u007F", "\uFFFF")) {
+                val match = findNamedCharacterReference(input + end, 0)
+                val length = if (match == -1) null else namedCharacterReferenceLength(match)
+                assertEquals(longestName(input)?.length, length, input + end)
+            }
         }
     }
 
