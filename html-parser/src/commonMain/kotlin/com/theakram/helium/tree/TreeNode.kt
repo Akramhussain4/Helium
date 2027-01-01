@@ -90,6 +90,8 @@ public class TreeNode internal constructor(
         var associatedInertTemplateDocument: TreeNode? = null
         var formOwner: TreeNode? = null
         var parserInserted = false
+        var ancestorsVersion: Any? = null
+        var cachedAncestors: Ancestors? = null
         var stateOfKind: Any? = null
         var selectedness = false
         var dirtiness = false
@@ -329,6 +331,23 @@ public class TreeNode internal constructor(
     // owner updates can skip the rest. It isn't cleared when such an element is removed, which only costs a needless
     // look.
     internal var mayContainFormPart: Boolean = false
+
+    /**
+     * For a tree's root, an object that [cachedAncestors] in the tree have too if they are up to date. Null if there
+     * are none. It must be cleared when a node is removed from the tree, and when the root gets a parent.
+     */
+    internal var ancestorsVersion: Any?
+        get() = rareData?.ancestorsVersion
+        set(value) {
+            if (value != null || rareData != null) ensureRareData().ancestorsVersion = value
+        }
+
+    /** For some nodes of a deep tree, what [ancestors] last found. */
+    internal var cachedAncestors: Ancestors?
+        get() = rareData?.cachedAncestors
+        set(value) {
+            if (value != null || rareData != null) ensureRareData().cachedAncestors = value
+        }
 
     /**
      * What Helium keeps for some kinds of nodes only: the [formOwnerIndex] of a Document, the [elementsOutsideForm] of
@@ -634,6 +653,7 @@ public class TreeNode internal constructor(
         val siblings = mutableChildren ?: ArrayList<TreeNode>(2).also { mutableChildren = it }
         siblings.add(index, node)
         node.parent = this
+        node.ancestorsVersion = null
         node.indexHint = index
         formOwnerNodeInserted(node)
     }
@@ -700,6 +720,7 @@ public class TreeNode internal constructor(
             mutableChildren?.removeAt(indexOfChild(child))
             contentsChanged()
             child.parent = null
+            oldRoot.ancestorsVersion = null
             child.rootNodeDocument = document
             formOwnerNodeRemoved(child, oldRoot)
             selectNodeRemoved(child, oldRoot)
@@ -716,6 +737,7 @@ public class TreeNode internal constructor(
         val oldRoot = root
         val document = nodeDocumentOfRoot(oldRoot)
         mutableChildren?.clear()
+        oldRoot.ancestorsVersion = null
         contentsChanged()
         for (child in removed) {
             child.parent = null

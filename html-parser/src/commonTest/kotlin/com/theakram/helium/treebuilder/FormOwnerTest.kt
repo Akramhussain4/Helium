@@ -195,6 +195,46 @@ internal class FormOwnerTest {
     }
 
     @Test
+    fun `controls inserted in a deep tree get the form above them after the tree is moved`() {
+        fun chain(length: Int): List<TreeNode> = List(length) { TreeNode.createElement("div") }
+            .also { it.zipWithNext { parent, child -> parent.appendChild(child) } }
+
+        fun TreeNode.ownerOfNewInput(): TreeNode? {
+            val input = TreeNode.createElement("input")
+            appendChild(input)
+            return input.formOwner
+        }
+
+        val forms = List(2) { TreeNode.createElement("form") }
+        val upper = chain(500)
+        val lower = chain(500)
+        upper.last().appendChild(lower.first())
+        assertNull(lower.last().ownerOfNewInput())
+
+        // The root gets a parent
+        forms[0].appendChild(upper.first())
+        assertSame(forms[0], lower.last().ownerOfNewInput())
+        assertSame(forms[0], lower[300].ownerOfNewInput())
+
+        // A node in the middle moves to another tree
+        forms[1].appendChild(lower.first())
+        assertSame(forms[1], lower.last().ownerOfNewInput())
+        assertSame(forms[0], upper.last().ownerOfNewInput())
+
+        // A node in the middle leaves its tree
+        lower[249].removeChild(lower[250])
+        assertNull(lower.last().ownerOfNewInput())
+        assertSame(forms[1], lower[249].ownerOfNewInput())
+
+        // A document fragment's children move out of it
+        val fragment = TreeNode.createDocumentFragment()
+        fragment.appendChild(lower[250])
+        assertNull(lower.last().ownerOfNewInput())
+        forms[0].appendChild(fragment)
+        assertSame(forms[0], lower.last().ownerOfNewInput())
+    }
+
+    @Test
     fun `removing an element with an ID resets the form attribute elements that leave with it`() {
         // The div is the first element with ID a, so the input has no owner until the form, holding it, is removed:
         // then, no longer connected, it takes its nearest ancestor form

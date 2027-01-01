@@ -33,6 +33,7 @@ import com.theakram.helium.tree.Namespaces
 import com.theakram.helium.tree.NodeLimit
 import com.theakram.helium.tree.NodeType
 import com.theakram.helium.tree.TreeNode
+import com.theakram.helium.tree.ancestors
 import com.theakram.helium.tree.formContentAttributeValue
 import com.theakram.helium.tree.isFormAssociated
 import com.theakram.helium.tree.isListed
@@ -330,7 +331,7 @@ internal class TreeBuilder(
             !isParsingTemplateContents &&
             contextElement == null &&
             (!element.isListed || element.formContentAttributeValue == null) &&
-            intendedParent.root === form.root &&
+            intendedParent.ancestors().root === form.ancestors().root &&
             form !in insertionTargetRedirectionMap
         ) {
             element.formOwner = form
