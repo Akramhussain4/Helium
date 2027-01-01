@@ -7,6 +7,26 @@ plugins {
     alias(libs.plugins.dokka)
 }
 
+// Test working directories differ per platform (Node runs from build/js), so tests locate their
+// resources through an absolute path baked in at build time
+val generateTestResourcesPath = tasks.register("generateTestResourcesPath") {
+    val resourcesDir = layout.projectDirectory.dir("src/commonTest/resources").asFile.invariantSeparatorsPath
+    val outputDir = layout.buildDirectory.dir("generated/testResourcesPath")
+    inputs.property("resourcesDir", resourcesDir)
+    outputs.dir(outputDir)
+    doLast {
+        val file = outputDir.get().file("com/theakram/helium/select/TestResources.kt").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            """
+            |package com.theakram.helium.select
+            |
+            |internal const val TEST_RESOURCES_DIR: String = "$resourcesDir"
+            |""".trimMargin()
+        )
+    }
+}
+
 kotlin {
     explicitApi()
 
@@ -22,7 +42,7 @@ kotlin {
         }
     }
 
-    // Tests only run in Node, not in browsers.
+    // Tests read files from disk, which only Node can do, so browser test runs are disabled.
     // Mocha's default 2s timeout is too short for the largest tests on slow CI hosts.
     js {
         browser { testTask { enabled = false } }
@@ -59,8 +79,12 @@ kotlin {
         commonMain.dependencies {
             api(projects.htmlParser)
         }
-        commonTest.dependencies {
-            implementation(libs.kotlin.test)
+        commonTest {
+            kotlin.srcDir(generateTestResourcesPath)
+            dependencies {
+                implementation(libs.kotlin.test)
+                implementation(libs.kotlinx.io.core)
+            }
         }
         jvmTest.dependencies {
             // kotlin-test-junit5 brings an old JUnit by default; the BOM aligns it to the latest release
