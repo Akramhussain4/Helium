@@ -114,4 +114,48 @@ internal class TagTokenTest {
         val expected = (names + names).flatMap { listOf("t-$it" to listOf(it), "t-$it" to emptyList()) }
         assertEquals(expected, tags(input).map { (name, attributes) -> name to attributes.keys.toList() })
     }
+
+    @Test
+    fun `a duplicate is found among any number of attributes`() {
+        for (count in 1..20) {
+            for (repeated in 0 until count) {
+                val input = "<p " + (0 until count).joinToString(" ") { "a$it=$it" } + " a$repeated=x a$repeated b=y>"
+                val (tokens, errors) = tokenize(input)
+
+                assertEquals(listOf("duplicate-attribute", "duplicate-attribute"), errors)
+                assertEquals(
+                    (0 until count).map { "a$it" to "$it" } + ("b" to "y"),
+                    (tokens.first() as Token.StartTag).attributes.toList()
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `two tags can have the same attributes`() {
+        val attributes = (0 until 20).joinToString(" ") { "a$it=$it" }
+        val (tokens, errors) = tokenize("<a $attributes><b $attributes>")
+
+        assertEquals(emptyList(), errors)
+        assertEquals(List(2) { (0 until 20).associate { "a$it" to "$it" } }, tokens.map { (it as Token.StartTag).attributes })
+    }
+
+    @Test
+    fun `nothing of an earlier tag is left in a later one`() {
+        val long = "v".repeat(3000)
+        val input = "<a x=1 y='2' y=3 $long=$long>" + "<b x y=''><c z=$long z=4 w>" +
+                "<d " + (0 until 40).joinToString(" ") { "k$it=$it" } + "></d q=5><e x r>"
+
+        assertEquals(
+            listOf(
+                "a" to mapOf("x" to "1", "y" to "2", long to long),
+                "b" to mapOf("x" to "", "y" to ""),
+                "c" to mapOf("z" to long, "w" to ""),
+                "d" to (0 until 40).associate { "k$it" to "$it" },
+                "d" to mapOf("q" to "5"),
+                "e" to mapOf("x" to "", "r" to "")
+            ),
+            tags(input)
+        )
+    }
 }
