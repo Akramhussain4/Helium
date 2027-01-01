@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- New module `helium-select`: `querySelector`, `querySelectorAll`, `matches` and `closest` with CSS selectors. It isn't
+  published yet
+
 ### Changed
 
 - The tokenizer allocates less memory for tags, attributes and text
