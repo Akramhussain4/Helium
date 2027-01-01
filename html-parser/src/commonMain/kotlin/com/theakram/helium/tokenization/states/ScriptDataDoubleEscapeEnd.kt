@@ -36,7 +36,7 @@ import com.theakram.helium.util.isAsciiUpperAlpha
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#script-data-double-escape-end-state
  */
-internal data object ScriptDataDoubleEscapeEnd : TokenizationState {
+internal data object ScriptDataDoubleEscapeEnd : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.IS(Chars.Tab) ||

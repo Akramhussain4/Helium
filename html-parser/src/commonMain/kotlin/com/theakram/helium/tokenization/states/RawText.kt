@@ -35,7 +35,7 @@ import com.theakram.helium.util.Chars
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#rawtext-state
  */
-internal data object RawText : TokenizationState {
+internal data object RawText : TokenizationState() {
 
     private val ordinaryCharacters = OrdinaryCharacters(otherEntries = "<")
 
@@ -55,8 +55,7 @@ internal data object RawText : TokenizationState {
             }
 
             else -> {
-                tokenizer.emitToken(Token.Character(codePoint))
-                tokenizer.emitRun(ordinaryCharacters)
+                tokenizer.emitRun(ordinaryCharacters, codePoint)
                 continueInCurrentState()
             }
         }

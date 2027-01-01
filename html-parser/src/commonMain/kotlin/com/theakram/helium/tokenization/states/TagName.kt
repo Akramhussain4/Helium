@@ -37,7 +37,7 @@ import com.theakram.helium.util.isWhiteSpace
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#tag-name-state
  */
-internal data object TagName : TokenizationState {
+internal data object TagName : TokenizationState() {
 
     private val ordinaryCharacters = OrdinaryCharacters(
         otherEntries = OrdinaryCharacters.WHITESPACE + "/>" + OrdinaryCharacters.ASCII_UPPER_ALPHAS

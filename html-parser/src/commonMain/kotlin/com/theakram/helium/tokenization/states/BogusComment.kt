@@ -35,7 +35,7 @@ import com.theakram.helium.util.Chars
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#bogus-comment-state
  */
-internal data object BogusComment : TokenizationState {
+internal data object BogusComment : TokenizationState() {
 
     private val ordinaryCharacters = OrdinaryCharacters(otherEntries = ">")
 

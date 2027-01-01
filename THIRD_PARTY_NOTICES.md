@@ -15,6 +15,11 @@ or is derived from the following third-party material.
 
 The data has been converted to Kotlin source; its content is otherwise unchanged.
 
+Tests check the table against an unchanged copy of the standard's
+[entities.json](https://html.spec.whatwg.org/entities.json), in
+`html-parser/src/commonTest/resources/entities.json`. It is not part of the
+published library.
+
 ## html5lib-tests
 
 - **Used for:** the tokenizer test suite. It is included as a git submodule at

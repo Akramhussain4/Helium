@@ -34,7 +34,7 @@ import com.theakram.helium.util.isAsciiAlpha
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#tag-open-state
  */
-internal data object TagOpen : TokenizationState {
+internal data object TagOpen : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.IS(Chars.ExclamationMark) -> switchTo(MarkupDeclarationOpen)

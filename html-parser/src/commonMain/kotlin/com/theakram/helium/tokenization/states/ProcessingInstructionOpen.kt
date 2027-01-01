@@ -34,7 +34,7 @@ import com.theakram.helium.util.isAsciiAlpha
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#processing-instruction-open-state
  */
-internal data object ProcessingInstructionOpen : TokenizationState {
+internal data object ProcessingInstructionOpen : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.isAsciiAlpha() ||

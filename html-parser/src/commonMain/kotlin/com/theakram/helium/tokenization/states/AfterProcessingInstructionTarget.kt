@@ -32,7 +32,7 @@ import com.theakram.helium.util.Chars
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#after-processing-instruction-target-state
  */
-internal data object AfterProcessingInstructionTarget : TokenizationState {
+internal data object AfterProcessingInstructionTarget : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.IS(Chars.Tab) ||

@@ -37,7 +37,7 @@ import com.theakram.helium.util.isAsciiUpperAlpha
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#script-data-escaped-end-tag-name-state
  */
-internal data object ScriptDataEscapedEndTagName : TokenizationState {
+internal data object ScriptDataEscapedEndTagName : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.IS(Chars.Tab) ||

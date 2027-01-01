@@ -26,32 +26,36 @@
 package com.theakram.helium.tokenization.states
 
 import com.theakram.helium.tokenization.Tokenizer
-import com.theakram.helium.tokenization.util.NamedChars
+import com.theakram.helium.tokenization.util.appendNamedCharacterReference
+import com.theakram.helium.tokenization.util.findNamedCharacterReference
 import com.theakram.helium.tokenization.util.flushCodePoints
 import com.theakram.helium.tokenization.util.isAttributeState
+import com.theakram.helium.tokenization.util.namedCharacterReferenceLength
 import com.theakram.helium.util.isAsciiAlphaNumeric
 
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#named-character-reference-state
  */
-internal data object NamedCharacterReference : TokenizationState {
+internal data object NamedCharacterReference : TokenizationState() {
 
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         // "Consume the maximum number of characters possible, where the consumed characters are one of the
         // identifiers in the first column of the named character references table. Append each character to the
         // temporary buffer when it's consumed." The state is entered by reconsuming, so the current input character
         // is the first that can be consumed.
-        val match = longestMatch(tokenizer)
-            ?: run {
-                // Otherwise: nothing was consumed, so switching reconsumes the current input character
-                tokenizer.returnState.flushCodePoints(tokenizer)
-                return reconsumeIn(AmbiguousAmpersand)
-            }
-        tokenizer.tempBuffer.append(match.name)
-        tokenizer.currentPosition += match.name.length
+        val start = tokenizer.currentPosition
+        val match = findNamedCharacterReference(tokenizer.htmlBuffer, start)
+        if (match == -1) {
+            // Otherwise: nothing was consumed, so switching reconsumes the current input character
+            tokenizer.returnState.flushCodePoints(tokenizer)
+            return reconsumeIn(AmbiguousAmpersand)
+        }
+        val end = start + namedCharacterReferenceLength(match)
+        tokenizer.tempBuffer.appendRange(tokenizer.htmlBuffer, start, end)
+        tokenizer.currentPosition = end
 
-        val lastCharacterMatchedIsSemicolon = match.name.endsWith(';')
-        val nextInputCharacter = tokenizer.htmlBuffer.getOrNull(tokenizer.currentPosition)
+        val lastCharacterMatchedIsSemicolon = tokenizer.htmlBuffer[end - 1] == ';'
+        val nextInputCharacter = tokenizer.htmlBuffer.getOrNull(end)
 
         // The matched characters are consumed, so from here "switch to" a state reconsumes the next input character
         if (tokenizer.returnState.isAttributeState() && !lastCharacterMatchedIsSemicolon && nextInputCharacter != null &&
@@ -66,58 +70,8 @@ internal data object NamedCharacterReference : TokenizationState {
             tokenizer.logParseError("missing-semicolon-after-character-reference")
         }
         tokenizer.tempBuffer.clear()
-        tokenizer.tempBuffer.append(match.characters)
+        tokenizer.tempBuffer.appendNamedCharacterReference(match)
         tokenizer.returnState.flushCodePoints(tokenizer)
         return reconsumeIn(tokenizer.returnState)
-    }
-
-    private fun longestMatch(tokenizer: Tokenizer): EntityMatch? {
-        var currentNode = NamedCharacterReferenceTrie.root
-        var longestMatch: EntityMatch? = null
-        var currentLength = 0
-
-        val initialPosition = tokenizer.currentPosition
-        val inputBuffer = tokenizer.htmlBuffer
-
-        while (initialPosition + currentLength < inputBuffer.length) {
-            val char = inputBuffer[initialPosition + currentLength]
-            val nextNode = currentNode.children[char] ?: break
-
-            currentNode = nextNode
-            currentLength++
-            currentNode.entityMatch?.let { longestMatch = it }
-        }
-        return longestMatch
-    }
-}
-
-private class EntityMatch(
-    val name: String,
-    val characters: String
-)
-
-private class TrieNode(
-    val children: MutableMap<Char, TrieNode> = mutableMapOf(),
-    var entityMatch: EntityMatch? = null
-)
-
-private object NamedCharacterReferenceTrie {
-    val root = TrieNode()
-
-    init {
-        buildTrie()
-    }
-
-    private fun buildTrie() {
-        NamedChars.forEach { (fullName, characters) ->
-            val entityName = fullName.removePrefix("&")
-            val leafNode = entityName.fold(root) { node, char ->
-                node.children.getOrPut(char) { TrieNode() }
-            }
-            leafNode.entityMatch = EntityMatch(
-                name = entityName,
-                characters = characters
-            )
-        }
     }
 }

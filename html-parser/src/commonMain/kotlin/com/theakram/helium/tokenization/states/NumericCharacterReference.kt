@@ -35,7 +35,7 @@ import com.theakram.helium.util.isAsciiDigit
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#numeric-character-reference-state
  */
-internal data object NumericCharacterReference : TokenizationState {
+internal data object NumericCharacterReference : TokenizationState() {
 
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         tokenizer.characterReferenceCode = 0L

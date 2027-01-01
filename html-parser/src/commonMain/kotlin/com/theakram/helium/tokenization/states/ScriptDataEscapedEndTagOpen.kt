@@ -32,7 +32,7 @@ import com.theakram.helium.util.isAsciiAlpha
 /**
  * Spec: https://html.spec.whatwg.org/multipage/parsing.html#script-data-escaped-end-tag-open-state
  */
-internal data object ScriptDataEscapedEndTagOpen : TokenizationState {
+internal data object ScriptDataEscapedEndTagOpen : TokenizationState() {
     override fun consume(codePoint: Int, tokenizer: Tokenizer): StateTransition {
         return when {
             codePoint.isAsciiAlpha() -> {
