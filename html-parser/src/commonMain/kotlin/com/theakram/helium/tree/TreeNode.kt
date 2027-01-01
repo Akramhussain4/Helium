@@ -46,13 +46,61 @@ public class TreeNode internal constructor(
     public val type: NodeType,
     public val namespace: String? = null,
     public val localName: String? = null,
-    public val prefix: String? = null,
-    public val publicId: String? = null,
-    public val systemId: String? = null,
+    prefix: String? = null,
+    publicId: String? = null,
+    systemId: String? = null,
     data: String? = null,
     attributes: List<Attribute> = emptyList(),
     quirksMode: QuirksMode? = null
 ) {
+    /** The state that most nodes don't have, or null while this node has none of it. */
+    private var rareData: RareData? =
+        if (prefix == null && publicId == null && systemId == null && quirksMode == null) {
+            null
+        } else {
+            RareData(prefix, publicId, systemId, quirksMode)
+        }
+
+    public val prefix: String?
+        get() = rareData?.prefix
+
+    public val publicId: String?
+        get() = rareData?.publicId
+
+    public val systemId: String?
+        get() = rareData?.systemId
+
+    private fun ensureRareData(): RareData = rareData ?: RareData().also { rareData = it }
+
+    /** The properties of [TreeNode] with the same names, which explain them. */
+    private class RareData(
+        val prefix: String? = null,
+        val publicId: String? = null,
+        val systemId: String? = null,
+        var quirksMode: QuirksMode? = null
+    ) {
+        var parserCannotChangeMode = false
+        var isIframeSrcdoc = false
+        var templateContent: TreeNode? = null
+        var host: TreeNode? = null
+        var insertionTarget: TreeNode? = null
+        var insertionStartMarker: TreeNode? = null
+        var insertionEndMarker: TreeNode? = null
+        var isInertTemplateDocument = false
+        var associatedInertTemplateDocument: TreeNode? = null
+        var formOwner: TreeNode? = null
+        var parserInserted = false
+        var stateOfKind: Any? = null
+        var selectedness = false
+        var dirtiness = false
+        var cachedNearestAncestorSelect: TreeNode? = null
+        var selectedcontentDisabled = false
+        var contentsVersion: Any? = null
+        var nodeLimit: NodeLimit? = null
+        var mutationDepth = 0
+        var queuedSelectedcontentUpdates: MutableList<TreeNode>? = null
+    }
+
     // Null until there is something to put in them, which for text there never is
     private var mutableAttributes: MutableList<Attribute>? = if (attributes.isEmpty()) null else attributes.toMutableList()
     private var mutableChildren: MutableList<TreeNode>? = null
@@ -90,14 +138,25 @@ public class TreeNode internal constructor(
     private var indexHint: Int = 0
 
     /** Whether a document is in quirks mode, which its doctype decides. Null for other nodes. */
-    public var quirksMode: QuirksMode? = quirksMode
-        internal set
+    public var quirksMode: QuirksMode?
+        get() = rareData?.quirksMode
+        internal set(value) {
+            if (value != null || rareData != null) ensureRareData().quirksMode = value
+        }
 
     /** Spec: https://html.spec.whatwg.org/multipage/parsing.html#parser-cannot-change-the-mode-flag */
-    internal var parserCannotChangeMode: Boolean = false
+    internal var parserCannotChangeMode: Boolean
+        get() = rareData?.parserCannotChangeMode == true
+        set(value) {
+            if (value || rareData != null) ensureRareData().parserCannotChangeMode = value
+        }
 
     /** Spec: https://html.spec.whatwg.org/multipage/iframe-embed-object.html#an-iframe-srcdoc-document */
-    internal var isIframeSrcdoc: Boolean = false
+    internal var isIframeSrcdoc: Boolean
+        get() = rareData?.isIframeSrcdoc == true
+        set(value) {
+            if (value || rareData != null) ensureRareData().isIframeSrcdoc = value
+        }
 
     /**
      * A template element's template contents, the document fragment its parsed children go in. Setting it makes this
@@ -106,22 +165,20 @@ public class TreeNode internal constructor(
      *
      * Spec: https://html.spec.whatwg.org/multipage/scripting.html#template-contents
      */
-    public var templateContent: TreeNode? = null
+    public var templateContent: TreeNode?
+        get() = rareData?.templateContent
         internal set(value) {
-            field?.let { if (it.host === this) it.host = null }
-            field = value
+            templateContent?.let { if (it.host === this) it.host = null }
+            if (value != null || rareData != null) ensureRareData().templateContent = value
             value?.host = this
         }
 
     /**
-     * The data while [appendData] appends to it, so that appending doesn't copy what is there each time. Only one of
-     * [dataBuilder] and [dataString] holds the data: a builder is kept only until the data is read or
-     * [finishAppendingData] is called, so a parsed tree holds no builders and their spare capacity.
+     * The data: a String, or a StringBuilder while [appendData] appends to it, so that appending doesn't copy what is
+     * there each time. The builder is kept only until the data is read or [finishAppendingData] is called, so a parsed
+     * tree holds no builders and their spare capacity.
      */
-    private var dataBuilder: StringBuilder? = null
-
-    /** The data as a string, or null while [dataBuilder] holds it. */
-    private var dataString: String? = data
+    private var dataOrBuilder: CharSequence? = data
 
     /**
      * The data of a text, CDATA section, comment or processing instruction node. Setting it on another node, such as an
@@ -130,17 +187,16 @@ public class TreeNode internal constructor(
     public var data: String?
         get() {
             finishAppendingData()
-            return dataString
+            return dataOrBuilder as String?
         }
         set(value) {
-            dataString = value
-            dataBuilder = null
+            dataOrBuilder = value
             contentsChanged()
         }
 
     /** Whether [appendData] has appended to the data since it was last read or set. */
     internal val isAppendingData: Boolean
-        get() = dataBuilder != null
+        get() = dataOrBuilder is StringBuilder
 
     /**
      * Appends [codePoint] to [data], in amortized constant time: the parser appends each character of a text run to
@@ -157,17 +213,13 @@ public class TreeNode internal constructor(
 
     private fun startAppendingData(): StringBuilder {
         contentsChanged()
-        return dataBuilder ?: StringBuilder(dataString.orEmpty()).also {
-            dataBuilder = it
-            dataString = null
-        }
+        val data = dataOrBuilder
+        return data as? StringBuilder ?: StringBuilder(data ?: "").also { dataOrBuilder = it }
     }
 
     /** Turns the data that [appendData] appended into a string, letting go of the builder. */
     internal fun finishAppendingData() {
-        val builder = dataBuilder ?: return
-        dataString = builder.toString()
-        dataBuilder = null
+        if (isAppendingData) dataOrBuilder = dataOrBuilder.toString()
     }
 
     /**
@@ -175,16 +227,32 @@ public class TreeNode internal constructor(
      *
      * Spec: https://dom.spec.whatwg.org/#concept-documentfragment-host
      */
-    internal var host: TreeNode? = null
+    internal var host: TreeNode?
+        get() = rareData?.host
+        set(value) {
+            if (value != null || rareData != null) ensureRareData().host = value
+        }
 
     /**
      * Where a template element with a for attribute inserts its contents, and the markers around them.
      *
      * Spec: https://html.spec.whatwg.org/multipage/scripting.html#insertion-target
      */
-    internal var insertionTarget: TreeNode? = null
-    internal var insertionStartMarker: TreeNode? = null
-    internal var insertionEndMarker: TreeNode? = null
+    internal var insertionTarget: TreeNode?
+        get() = rareData?.insertionTarget
+        set(value) {
+            if (value != null || rareData != null) ensureRareData().insertionTarget = value
+        }
+    internal var insertionStartMarker: TreeNode?
+        get() = rareData?.insertionStartMarker
+        set(value) {
+            if (value != null || rareData != null) ensureRareData().insertionStartMarker = value
+        }
+    internal var insertionEndMarker: TreeNode?
+        get() = rareData?.insertionEndMarker
+        set(value) {
+            if (value != null || rareData != null) ensureRareData().insertionEndMarker = value
+        }
 
     /**
      * The Document a tree root other than a Document still belongs to: a node removed from its parent keeps its
@@ -197,12 +265,20 @@ public class TreeNode internal constructor(
      * Whether this Document was created by the appropriate template contents owner document algorithm, whose
      * documents have no browsing context.
      */
-    internal var isInertTemplateDocument: Boolean = false
+    internal var isInertTemplateDocument: Boolean
+        get() = rareData?.isInertTemplateDocument == true
+        set(value) {
+            if (value || rareData != null) ensureRareData().isInertTemplateDocument = value
+        }
 
     /**
      * Spec: https://html.spec.whatwg.org/multipage/scripting.html#associated-inert-template-document
      */
-    private var associatedInertTemplateDocument: TreeNode? = null
+    private var associatedInertTemplateDocument: TreeNode?
+        get() = rareData?.associatedInertTemplateDocument
+        set(value) {
+            if (value != null || rareData != null) ensureRareData().associatedInertTemplateDocument = value
+        }
 
     /**
      * The Document this node belongs to, found from the node's root since nodes don't link to it: the root itself if
@@ -234,13 +310,20 @@ public class TreeNode internal constructor(
      *
      * Spec: https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-owner
      */
-    public var formOwner: TreeNode? = null
-        internal set
+    public var formOwner: TreeNode?
+        get() = rareData?.formOwner
+        internal set(value) {
+            if (value != null || rareData != null) ensureRareData().formOwner = value
+        }
 
     /**
      * Spec: https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#parser-inserted-flag
      */
-    internal var parserInserted: Boolean = false
+    internal var parserInserted: Boolean
+        get() = rareData?.parserInserted == true
+        set(value) {
+            if (value || rareData != null) ensureRareData().parserInserted = value
+        }
 
     // Set once this node or a descendant is a form-associated element, or a form with [elementsOutsideForm], so form
     // owner updates can skip the rest. It isn't cleared when such an element is removed, which only costs a needless
@@ -250,10 +333,14 @@ public class TreeNode internal constructor(
     /**
      * What Helium keeps for some kinds of nodes only: the [formOwnerIndex] of a Document, the [elementsOutsideForm] of
      * a form element, the [selectState] of a select element, the [sourceOption] of an option element, the
-     * [templateContentNamespace] of a template element and the [contentMarkers] of a processing instruction. They share
-     * a field because each field takes memory in every node.
+     * [templateContentNamespace] of a template element and the [contentMarkers] of a processing instruction. No
+     * node is of two of these kinds, so they share a field.
      */
-    private var stateOfKind: Any? = null
+    private var stateOfKind: Any?
+        get() = rareData?.stateOfKind
+        set(value) {
+            if (value != null || rareData != null) ensureRareData().stateOfKind = value
+        }
 
     // For a Document, what resetting form owners looks up, once it has a listed element with a form attribute
     internal var formOwnerIndex: FormOwnerIndex?
@@ -302,12 +389,20 @@ public class TreeNode internal constructor(
      *
      * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#concept-option-selectedness
      */
-    internal var selectedness: Boolean = false
+    internal var selectedness: Boolean
+        get() = rareData?.selectedness == true
+        set(value) {
+            if (value || rareData != null) ensureRareData().selectedness = value
+        }
 
     /**
      * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#concept-option-dirtiness
      */
-    internal var dirtiness: Boolean = false
+    internal var dirtiness: Boolean
+        get() = rareData?.dirtiness == true
+        set(value) {
+            if (value || rareData != null) ensureRareData().dirtiness = value
+        }
 
     /**
      * For an option element, its cached nearest ancestor select element. For a selectedcontent element, its cached
@@ -316,7 +411,11 @@ public class TreeNode internal constructor(
      * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#cached-nearest-ancestor-select-element and
      * https://html.spec.whatwg.org/multipage/form-elements.html#selectedcontent-cached-select
      */
-    internal var cachedNearestAncestorSelect: TreeNode? = null
+    internal var cachedNearestAncestorSelect: TreeNode?
+        get() = rareData?.cachedNearestAncestorSelect
+        set(value) {
+            if (value != null || rareData != null) ensureRareData().cachedNearestAncestorSelect = value
+        }
 
     /** What Helium keeps for this select element. */
     internal val selectState: SelectState
@@ -337,14 +436,22 @@ public class TreeNode internal constructor(
     /**
      * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#selectedcontent-disabled
      */
-    internal var selectedcontentDisabled: Boolean = false
+    internal var selectedcontentDisabled: Boolean
+        get() = rareData?.selectedcontentDisabled == true
+        set(value) {
+            if (value || rareData != null) ensureRareData().selectedcontentDisabled = value
+        }
 
     /**
      * For an option element that was copied into a selectedcontent element, and for the selectedcontent element, or the
      * copy in it if the select element has a multiple attribute, an object that is the same for both as long as the
      * contents of neither have changed since. Null otherwise.
      */
-    internal var contentsVersion: Any? = null
+    internal var contentsVersion: Any?
+        get() = rareData?.contentsVersion
+        set(value) {
+            if (value != null || rareData != null) ensureRareData().contentsVersion = value
+        }
 
     /**
      * Whether this node may be in an element with a [contentsVersion], or be one. If it is false, the node is in none.
@@ -623,10 +730,15 @@ public class TreeNode internal constructor(
     }
 
     /**
-     * For an element that a parser with a limit on the number of nodes created, or a copy of one, that limit. Copying
+     * For an option element that a parser with a limit on the number of nodes created, or a copy of one, that limit. Copying
      * the element into a selectedcontent element counts towards it until the parser is done.
      */
-    internal var nodeLimit: NodeLimit? = null
+    internal var nodeLimit: NodeLimit?
+        get() = rareData?.nodeLimit
+        set(value) {
+            // Only an option element's is used, and keeping it for every element would take memory in each
+            if (isHtmlElement("option") && (value != null || rareData != null)) ensureRareData().nodeLimit = value
+        }
 
     /**
      * For a tree's root, how many removals in the tree, and insertions of a node with an option or selectedcontent
@@ -634,8 +746,16 @@ public class TreeNode internal constructor(
      * The spec queues those updates as microtasks; Helium runs them when the outermost insertion or removal finishes,
      * so that they don't change the tree in the middle of one.
      */
-    internal var mutationDepth: Int = 0
-    internal var queuedSelectedcontentUpdates: MutableList<TreeNode>? = null
+    internal var mutationDepth: Int
+        get() = rareData?.mutationDepth ?: 0
+        set(value) {
+            if (value != 0 || rareData != null) ensureRareData().mutationDepth = value
+        }
+    internal var queuedSelectedcontentUpdates: MutableList<TreeNode>?
+        get() = rareData?.queuedSelectedcontentUpdates
+        set(value) {
+            if (value != null || rareData != null) ensureRareData().queuedSelectedcontentUpdates = value
+        }
 
     private fun endMutation() {
         if (--mutationDepth == 0 && queuedSelectedcontentUpdates != null) runQueuedSelectedcontentUpdates()
@@ -1054,7 +1174,7 @@ public class TreeNode internal constructor(
     override fun toString(): String {
         // One more character than fits is enough to tell that it is cut off, and spares copying long data. This doesn't
         // read [data], since that would stop the parser from appending to the builder.
-        var label = treeStringLabel((dataBuilder ?: dataString)?.take(MAX_STRING_LENGTH + 1)?.toString())
+        var label = treeStringLabel(dataOrBuilder?.take(MAX_STRING_LENGTH + 1)?.toString())
         val id = if (type == NodeType.ELEMENT) getAttributeNS(null, "id")?.take(MAX_STRING_LENGTH + 1) else null
         if (id != null) label = "${label.dropLast(1)} id=\"$id\">"
         label = label.replace("\n", "\\n").replace("\r", "\\r")

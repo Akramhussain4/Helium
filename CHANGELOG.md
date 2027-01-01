@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format is based on
 - The first named character reference in a process no longer builds a lookup table, which allocated about 2.8 MB on the
   JVM
 - `TreeNode.children` and `TreeNode.attributes` can no longer be changed from Java or by casting them to a mutable list
+- Parsed trees take less memory: most nodes are 56 bytes on the JVM instead of 136, not counting their contents
 
 ## [0.2.0] - 2026-12-29
 
