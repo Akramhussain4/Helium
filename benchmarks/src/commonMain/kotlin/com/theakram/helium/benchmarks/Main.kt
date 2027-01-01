@@ -1,6 +1,7 @@
 package com.theakram.helium.benchmarks
 
 import com.theakram.helium.HTMLParser
+import com.theakram.helium.tree.TreeNode
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -16,7 +17,7 @@ internal expect fun allocatedBytes(): Long
 fun main(args: Array<String>) {
     when (val operation = args[0]) {
         "pages" -> pages.keys.forEach(::println)
-        "parse", "serialize" -> measurePage(operation, args[1], quick = args[2] == "quick")
+        "parse", "serialize", "parse-serialize" -> measurePage(operation, args[1], quick = args[2] == "quick")
         "first" -> timeFirstUse()
         "first-allocation" -> measureFirstAllocation()
         else -> error("Unknown operation $operation")
@@ -27,16 +28,14 @@ private fun measurePage(operation: String, name: String, quick: Boolean) {
     val html = pages.getValue(name)()
     // Reading all of the page also makes V8 join the pieces it was built from, which the first parse would do otherwise
     val page = "$name@${html.hashCode().toHexString()}"
-    val run: () -> Any? = if (operation == "parse") {
-        { HTMLParser().parse(html) }
-    } else {
-        val document = HTMLParser().parse(html);
-        {
-            val output = document.outerHtml()
-            // V8 only joins the pieces of a string when it is read
-            check(output[output.length - 1] == '>')
-            output
+    val run: () -> Any? = when (operation) {
+        "parse" -> ({ HTMLParser().parse(html) })
+        "serialize" -> {
+            val document = HTMLParser().parse(html);
+            { serialize(document) }
         }
+        // Includes work that parsing puts off until a tree is first read, which the other two leave out
+        else -> ({ serialize(HTMLParser().parse(html)) })
     }
     val result = if (quick) {
         measure(warmUp = 100.milliseconds, rounds = 3, roundTime = 20.milliseconds, run)
@@ -45,6 +44,13 @@ private fun measurePage(operation: String, name: String, quick: Boolean) {
     }
     println("$operation\t$page\tns\t${result.nanoseconds}")
     if (result.bytes >= 0) println("$operation\t$page\tbytes\t${result.bytes}")
+}
+
+private fun serialize(document: TreeNode): String {
+    val html = document.outerHtml()
+    // V8 only joins the pieces of a string when it is read
+    check(html[html.length - 1] == '>')
+    return html
 }
 
 internal class Measurement(val nanoseconds: Long, val bytes: Long)

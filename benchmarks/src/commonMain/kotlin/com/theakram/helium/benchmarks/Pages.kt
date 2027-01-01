@@ -11,6 +11,7 @@ internal val pages: Map<String, () -> String> = mapOf(
     "nested" to ::nestedPage,
     "tables" to ::tablesPage,
     "scripts" to ::scriptsPage,
+    "foreign" to ::foreignPage,
     "malformed" to ::malformedPage
 )
 
@@ -116,6 +117,17 @@ private fun scriptsPage() = page(
     }
     append("  return a;\n}\n</script>\n<script type=\"application/json\">{\"$name\": \"${numbers.words(8)}\"}</script>\n")
     append("<style>\n.$name > a { width: ${numbers.next(100)}px }\n</style>\n<p>").append(numbers.words(5)).append("</p>\n")
+}
+
+/** SVG, MathML, templates and selects, with CRLF line endings. */
+private fun foreignPage() = page { numbers ->
+    append("<svg viewBox=\"0 0 24 24\" xmlns:xlink=\"http://www.w3.org/1999/xlink\">\r\n<title>${numbers.words(2)}</title>\r\n")
+    append("<linearGradient id=g gradientUnits=userSpaceOnUse><stop offset=0 /></linearGradient>\r\n")
+    repeat(3) { append("<path d=\"M${numbers.next(24)} ${numbers.next(24)}h${numbers.next(24)}z\" fill=\"url(#g)\"/>\r\n") }
+    append("<foreignObject><p>${numbers.words(4)}</p></foreignObject></svg>\r\n")
+    append("<math><mrow><mi>x</mi><mo>+</mo><mn>${numbers.next(100)}</mn></mrow></math>\r\n")
+    append("<template><tr><td>${numbers.words(3)}</td></tr></template>\r\n")
+    append("<form><select name=a><option>${numbers.words(1)}<option selected>${numbers.words(1)}</select></form>\r\n")
 }
 
 private fun malformedPage() = page { numbers ->

@@ -76,25 +76,28 @@ abstract class BenchmarkTask : DefaultTask() {
 
     @TaskAction
     fun run() {
-        // Without this option, git status can write to the other checkout's index
+        val file = results.get().asFile
+        // So that a failed run doesn't leave older results to compare
+        file.delete()
+        // Without --no-optional-locks, git status can write to the other checkout's index
         val git = listOf("git", "--no-optional-locks", "-C", heliumDirectory.get().asFile.path)
         val commit = output(git + listOf("rev-parse", "--short", "HEAD")).trim()
         val changes = output(git + listOf("status", "--porcelain", "--", "html-parser/src")).isNotBlank()
-        val lines = mutableListOf("# Helium $commit${if (changes) " with uncommitted changes" else ""}")
 
         val pages = commands.get().values.first().let { output(it + "pages").lines().filter(String::isNotBlank) }
         val speed = if (quick.get()) "quick" else "full"
+        val lines = mutableListOf("# $speed $commit${if (changes) " with uncommitted changes" else ""}")
         // Every process measures one thing, so that it isn't affected by what ran before it
-        repeat(if (quick.get()) 1 else 5) { round ->
+        repeat(if (quick.get()) 1 else 4) { round ->
             for ((target, command) in commands.get()) {
                 logger.lifecycle("Round ${round + 1}: $target")
                 for (page in pages) {
-                    for (operation in listOf("parse", "serialize")) {
+                    for (operation in listOf("parse", "serialize", "parse-serialize")) {
                         lines += output(command + listOf(operation, page, speed)).lines()
                             .filter(String::isNotBlank).map { "$target\t$it" }
                     }
                 }
-                repeat(if (quick.get()) 1 else 4) {
+                repeat(if (quick.get()) 1 else 5) {
                     val start = System.nanoTime()
                     val first = output(command + "first")
                     val elapsed = System.nanoTime() - start
@@ -107,7 +110,6 @@ abstract class BenchmarkTask : DefaultTask() {
                 }
             }
         }
-        val file = results.get().asFile
         file.writeText(lines.joinToString("\n", postfix = "\n"))
         logger.lifecycle("Wrote $file")
     }
@@ -170,12 +172,13 @@ tasks.register<BenchmarkTask>("benchmark") {
 
 tasks.register<JavaExec>("compareBenchmarks") {
     group = "benchmark"
-    description = "Compares the results named -Pbefore and -Pafter"
+    description = "Compares the results named in -Pbefore and -Pafter, each one name or several separated by commas"
     javaLauncher = java
     classpath(jvmMain.output.allOutputs, jvmMain.runtimeDependencyFiles)
     mainClass = "com.theakram.helium.benchmarks.CompareKt"
     val directory = layout.buildDirectory.dir("results").get()
     for (property in listOf("before", "after")) {
-        args(directory.file("${providers.gradleProperty(property).getOrElse(property)}.tsv").asFile.path)
+        val names = providers.gradleProperty(property).getOrElse(property).split(",")
+        args(names.joinToString(File.pathSeparator) { directory.file("$it.tsv").asFile.path })
     }
 }

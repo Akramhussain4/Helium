@@ -4,24 +4,29 @@ import java.io.File
 import java.util.Locale
 
 fun main(args: Array<String>) {
-    println(compare(File(args[0]).readLines(), File(args[1]).readLines()))
+    val (before, after) = args.map { files -> files.split(File.pathSeparator).map { File(it).readLines() } }
+    println(compare(before, after))
 }
 
-/** A table of the medians in two result files, with the lowest and highest value of each. */
-internal fun compare(before: List<String>, after: List<String>): String {
-    val old = readResults(before)
-    val new = readResults(after)
+/** A table of the medians of two groups of result files, with the lowest and highest value of each. */
+internal fun compare(before: List<List<String>>, after: List<List<String>>): String {
+    val runs = (before + after).map { it.first() }
+    require(runs.map { it.split(" ")[1] }.distinct().size == 1) { "Quick and full results can't be compared: $runs" }
+    val old = readResults(before.flatten())
+    val new = readResults(after.flatten())
     val rows = (old.keys + new.keys).map { key ->
         val oldValues = old[key]
         val newValues = new[key]
         val change = if (oldValues == null || newValues == null) "" else {
-            String.format(Locale.ROOT, "%+.1f%%", (median(newValues) / median(oldValues) - 1) * 100)
+            val overlap = oldValues.min() <= newValues.max() && newValues.min() <= oldValues.max()
+            String.format(Locale.ROOT, "%+.1f%%", (median(newValues) / median(oldValues) - 1) * 100) +
+                    if (overlap) " (overlaps)" else ""
         }
         key.split("\t") + listOf(describe(oldValues), describe(newValues), change)
     }
     val table = listOf(listOf("target", "operation", "page", "unit", "before", "after", "change")) + rows
     val widths = table[0].indices.map { column -> table.maxOf { it[column].length } }
-    val titles = listOf("Before: ${before.first()}", "After: ${after.first()}", "")
+    val titles = listOf("Before: ${before.joinToString { it.first() }}", "After: ${after.joinToString { it.first() }}", "")
     return (titles + table.map { row ->
         row.mapIndexed { column, text -> text.padEnd(widths[column]) }.joinToString("  ").trimEnd()
     }).joinToString("\n")
