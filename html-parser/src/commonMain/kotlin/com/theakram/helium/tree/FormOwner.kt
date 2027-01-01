@@ -43,7 +43,7 @@ internal val TreeNode.isListed: Boolean
 
 /** The value of the form content attribute, or null if it is not present. */
 internal val TreeNode.formContentAttributeValue: String?
-    get() = attributes.firstOrNull { it.namespace == null && it.localName == "form" }?.value
+    get() = attributeList.firstOrNull { it.namespace == null && it.localName == "form" }?.value
 
 private fun TreeNode.isHtmlForm(): Boolean =
     type == NodeType.ELEMENT && namespace == Namespaces.HTML && localName == "form"
@@ -55,7 +55,7 @@ private fun TreeNode.isHtmlForm(): Boolean =
  */
 private val TreeNode.id: String?
     get() = if (type != NodeType.ELEMENT) null else
-        attributes.firstOrNull { it.namespace == null && it.localName == "id" }?.value?.ifEmpty { null }
+        attributeList.firstOrNull { it.namespace == null && it.localName == "id" }?.value?.ifEmpty { null }
 
 /**
  * Compares [a] and [b] by tree order: negative if [a] comes first. They must be in the same tree, and if [within] is
@@ -108,14 +108,14 @@ private inline fun TreeNode.forEachInclusiveDescendant(action: (TreeNode) -> Uni
     while (pending.isNotEmpty()) {
         val node = pending.removeLast()
         action(node)
-        for (index in node.children.indices.reversed()) pending.addLast(node.children[index])
+        for (index in node.childList.indices.reversed()) pending.addLast(node.childList[index])
     }
 }
 
 /** This node and its descendants that have an ID, by their ID, each list in tree order. */
 private fun TreeNode.inclusiveDescendantsById(): Map<String, List<TreeNode>> {
     // Most nodes the parser inserts have no children
-    if (children.isEmpty()) return id?.let { mapOf(it to listOf(this)) }.orEmpty()
+    if (childList.isEmpty()) return id?.let { mapOf(it to listOf(this)) }.orEmpty()
     val byId = LinkedHashMap<String, MutableList<TreeNode>>()
     forEachInclusiveDescendant { node -> node.id?.let { byId.getOrPut(it) { mutableListOf() }.add(node) } }
     return byId
@@ -132,8 +132,8 @@ private inline fun TreeNode.forEachFormAssociatedInclusiveDescendant(action: (Tr
     while (pending.isNotEmpty()) {
         val node = pending.removeLast()
         if (node.isFormAssociated) action(node)
-        for (index in node.children.indices.reversed()) {
-            val child = node.children[index]
+        for (index in node.childList.indices.reversed()) {
+            val child = node.childList[index]
             if (child.mayContainFormPart) pending.addLast(child)
         }
     }
@@ -321,7 +321,7 @@ internal fun formOwnerNodeInserted(inserted: TreeNode) {
 
     // Only form-associated elements and elements with an ID need anything, so a new element with neither, which is
     // what the parser mostly inserts, is done without walking up to the root
-    if (!inserted.mayContainFormPart && inserted.children.isEmpty() && inserted.id == null) return
+    if (!inserted.mayContainFormPart && inserted.childList.isEmpty() && inserted.id == null) return
 
     // An element that the parser associated with a form is inserted on its own the first time. If it later stops being
     // a descendant of the form, one of the two was removed from the other's tree, which resets its form owner.
@@ -409,8 +409,8 @@ internal fun formOwnerNodeRemoved(removed: TreeNode, oldRoot: TreeNode) {
         }
 
         val nearestForm = if (node.isHtmlForm()) node else nearestFormAncestor
-        for (index in node.children.indices.reversed()) {
-            val child = node.children[index]
+        for (index in node.childList.indices.reversed()) {
+            val child = node.childList[index]
             if (!child.mayContainFormPart) continue
             pending.addLast(child)
             nearestFormAncestors.addLast(nearestForm)

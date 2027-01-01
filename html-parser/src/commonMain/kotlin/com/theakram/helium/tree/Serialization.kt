@@ -138,7 +138,7 @@ internal class HtmlSerializer(private val scriptingEnabled: Boolean) {
     private fun serializeFrames() {
         while (frames.isNotEmpty()) {
             val frame = frames.last()
-            val children = frame.container?.children.orEmpty()
+            val children = frame.container?.childList.orEmpty()
             if (frame.nextChild == children.size) {
                 frames.removeAt(frames.lastIndex)
                 // Step 5.2, element: "followed by "</", tagname, and U+003E (>)."
@@ -209,7 +209,7 @@ internal class HtmlSerializer(private val scriptingEnabled: Boolean) {
         output.append('<').append(element.tagName())
         // "For each attribute that the element has, append U+0020 SPACE, the attribute's serialized name as described
         // below, "="", the attribute's value, escaped as described below in attribute mode, and U+0022 (")."
-        for (attribute in element.attributes) {
+        for (attribute in element.attributeList) {
             output.append(' ')
             appendSerializedName(attribute)
             output.append("=\"")

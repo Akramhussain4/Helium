@@ -35,7 +35,7 @@ import com.theakram.helium.util.equalsAsciiCaseInsensitive
  * Create nodes with the companion object's functions, and change a tree with [appendChild], [insertBefore],
  * [removeChild], [setAttribute], [removeAttribute] and their NS variants, which keep its links consistent. [children]
  * and [attributes] are read-only views that reflect those changes: copy them with `toList()` to change the tree while
- * going through them, and don't change them from Java or by casting them.
+ * going through them.
  *
  * Spec references:
  * - Tree construction: https://html.spec.whatwg.org/multipage/parsing.html#tree-construction
@@ -53,16 +53,31 @@ public class TreeNode internal constructor(
     attributes: List<Attribute> = emptyList(),
     quirksMode: QuirksMode? = null
 ) {
-    private val mutableAttributes: MutableList<Attribute> = attributes.toMutableList()
-    private val mutableChildren: MutableList<TreeNode> = mutableListOf()
+    // Null until there is something to put in them, which for text there never is
+    private var mutableAttributes: MutableList<Attribute>? = if (attributes.isEmpty()) null else attributes.toMutableList()
+    private var mutableChildren: MutableList<TreeNode>? = null
+
+    // The lists themselves, without a view. Don't keep them: adding the first item replaces the empty list.
+    internal val attributeList: List<Attribute>
+        get() = mutableAttributes ?: emptyList()
+    internal val childList: List<TreeNode>
+        get() = mutableChildren ?: emptyList()
 
     /** An element's attributes, in the order they were added. Other nodes have none. */
     public val attributes: List<Attribute>
-        get() = mutableAttributes
+        get() = AttributesView()
 
     /** The node's children, in tree order. A template element's parsed contents are in [templateContent] instead. */
     public val children: List<TreeNode>
-        get() = mutableChildren
+        get() = ChildrenView()
+
+    private inner class AttributesView : ReadOnlyView<Attribute>() {
+        override val list get() = attributeList
+    }
+
+    private inner class ChildrenView : ReadOnlyView<TreeNode>() {
+        override val list get() = childList
+    }
 
     /** The node's parent, or null if it has none. */
     public var parent: TreeNode? = null
@@ -371,7 +386,7 @@ public class TreeNode internal constructor(
         // With nothing inside it, a node is only an ancestor of itself and its empty template contents. That spares
         // the walk up for every new element the parser inserts, which would make deep nesting quadratic.
         val contents = templateContent
-        if (children.isEmpty() && contents?.children.isNullOrEmpty()) {
+        if (childList.isEmpty() && contents?.childList.isNullOrEmpty()) {
             return node === this || (contents != null && node === contents && contents.host === this)
         }
         var current: TreeNode? = node
@@ -398,10 +413,10 @@ public class TreeNode internal constructor(
         }
 
     public val previousSibling: TreeNode?
-        get() = parent?.let { it.children.getOrNull(it.indexOfChild(this) - 1) }
+        get() = parent?.let { it.childList.getOrNull(it.indexOfChild(this) - 1) }
 
     public val nextSibling: TreeNode?
-        get() = parent?.let { it.children.getOrNull(it.indexOfChild(this) + 1) }
+        get() = parent?.let { it.childList.getOrNull(it.indexOfChild(this) + 1) }
 
     /**
      * The index of [child], which must be a child of this node, among [children].
@@ -415,7 +430,7 @@ public class TreeNode internal constructor(
      * same tree at once can't give each other a wrong answer.
      */
     internal fun indexOfChild(child: TreeNode): Int {
-        val siblings = mutableChildren
+        val siblings = childList
         val hint = child.indexHint
         if (siblings.getOrNull(hint) === child) return hint
         // Removing the first child again and again looks up one whose hint is wrong each time
@@ -459,7 +474,7 @@ public class TreeNode internal constructor(
         // "If referenceChild is node, then set referenceChild to node's next sibling"
         val reference = if (referenceChild === newChild) newChild.nextSibling else referenceChild
         val isFragment = newChild.type == NodeType.DOCUMENT_FRAGMENT
-        if (isFragment && newChild.children.isEmpty()) return
+        if (isFragment && newChild.childList.isEmpty()) return
         // Moving or inserting option or selectedcontent elements can queue selectedcontent updates, in the tree they
         // move from too, which wait for the insertion to finish. Other insertions skip the walk up to the roots.
         val hasSelectPart = newChild.mayContainSelectPart()
@@ -474,7 +489,13 @@ public class TreeNode internal constructor(
                 insertNodes(nodes, reference, newRoot)
             } else {
                 newChild.parent?.removeChild(newChild)
-                insertNodes(listOf(newChild), reference, newRoot)
+                if (newRoot != null) {
+                    insertNodes(listOf(newChild), reference, newRoot)
+                } else {
+                    val index = if (reference == null) childList.size else indexOfChild(reference)
+                    contentsChanged()
+                    insertAt(index, newChild)
+                }
             }
         } finally {
             try {
@@ -490,18 +511,24 @@ public class TreeNode internal constructor(
      * null if [nodes] have no option or selectedcontent elements.
      */
     private fun insertNodes(nodes: List<TreeNode>, reference: TreeNode?, root: TreeNode?) {
-        var index = if (reference == null) children.size else indexOfChild(reference)
+        var index = if (reference == null) childList.size else indexOfChild(reference)
         // The nodes with post-connection steps, which run last since they can change the tree
         val staticNodeList = mutableListOf<TreeNode>()
         contentsChanged()
         for (node in nodes) {
-            mutableChildren.add(index, node)
-            node.parent = this
-            node.indexHint = index++
-            formOwnerNodeInserted(node)
+            insertAt(index++, node)
             selectNodeInserted(node, root, staticNodeList)
         }
         runSelectPostConnectionSteps(staticNodeList)
+    }
+
+    private fun insertAt(index: Int, node: TreeNode) {
+        // Most elements have few children, and the default capacity is for 10
+        val siblings = mutableChildren ?: ArrayList<TreeNode>(2).also { mutableChildren = it }
+        siblings.add(index, node)
+        node.parent = this
+        node.indexHint = index
+        formOwnerNodeInserted(node)
     }
 
     /**
@@ -533,28 +560,28 @@ public class TreeNode internal constructor(
 
     /** The conditions of the pre-insertion validity for inserting [node] into this Document. */
     private fun canBeDocumentChild(node: TreeNode, child: TreeNode?): Boolean {
-        fun hasElement() = children.any { it.type == NodeType.ELEMENT }
-        val childIndex = if (child == null) children.size else indexOfChild(child)
+        fun hasElement() = childList.any { it.type == NodeType.ELEMENT }
+        val childIndex = if (child == null) childList.size else indexOfChild(child)
         return when (node.type) {
             NodeType.TEXT, NodeType.CDATA_SECTION -> false
 
             NodeType.DOCUMENT_FRAGMENT -> {
-                val elements = node.children.count { it.type == NodeType.ELEMENT }
-                node.children.none { it.type == NodeType.TEXT || it.type == NodeType.CDATA_SECTION } &&
+                val elements = node.childList.count { it.type == NodeType.ELEMENT }
+                node.childList.none { it.type == NodeType.TEXT || it.type == NodeType.CDATA_SECTION } &&
                     (elements == 0 || (elements == 1 && !hasElement() && !hasDoctypeFrom(childIndex)))
             }
 
             NodeType.ELEMENT -> !hasElement() && !hasDoctypeFrom(childIndex)
 
-            NodeType.DOCUMENT_TYPE -> children.none { it.type == NodeType.DOCUMENT_TYPE } &&
-                children.subList(0, childIndex).none { it.type == NodeType.ELEMENT }
+            NodeType.DOCUMENT_TYPE -> childList.none { it.type == NodeType.DOCUMENT_TYPE } &&
+                childList.subList(0, childIndex).none { it.type == NodeType.ELEMENT }
 
             else -> true
         }
     }
 
     private fun hasDoctypeFrom(index: Int): Boolean =
-        children.subList(index, children.size).any { it.type == NodeType.DOCUMENT_TYPE }
+        childList.subList(index, childList.size).any { it.type == NodeType.DOCUMENT_TYPE }
 
     /** Removes [child], which must be a child of this node. */
     public fun removeChild(child: TreeNode) {
@@ -563,7 +590,7 @@ public class TreeNode internal constructor(
         require(child.parent === this) { "Node is not a child of this node" }
         oldRoot.mutationDepth++
         try {
-            mutableChildren.removeAt(indexOfChild(child))
+            mutableChildren?.removeAt(indexOfChild(child))
             contentsChanged()
             child.parent = null
             child.rootNodeDocument = document
@@ -578,10 +605,10 @@ public class TreeNode internal constructor(
      * Removes every child of this document fragment and returns them, without looking each one up as [removeChild] does.
      */
     private fun removeAllChildren(): List<TreeNode> {
-        val removed = children.toList()
+        val removed = childList.toList()
         val oldRoot = root
         val document = nodeDocumentOfRoot(oldRoot)
-        mutableChildren.clear()
+        mutableChildren?.clear()
         contentsChanged()
         for (child in removed) {
             child.parent = null
@@ -645,8 +672,8 @@ public class TreeNode internal constructor(
 
             // Step 5:
             if (subtree) {
-                for (index in node.children.indices.reversed()) {
-                    val child = node.children[index]
+                for (index in node.childList.indices.reversed()) {
+                    val child = node.childList[index]
                     if (exclude == null || !exclude(child)) pending.addLast(PendingClone(child, copy, exclude))
                 }
             }
@@ -659,8 +686,8 @@ public class TreeNode internal constructor(
             val contents = node.templateContent
             val copyContents = copy.templateContent
             if (subtree && contents != null && copyContents != null) {
-                for (index in contents.children.indices.reversed()) {
-                    pending.addLast(PendingClone(contents.children[index], copyContents, null))
+                for (index in contents.childList.indices.reversed()) {
+                    pending.addLast(PendingClone(contents.childList[index], copyContents, null))
                 }
             }
         }
@@ -678,7 +705,7 @@ public class TreeNode internal constructor(
      * Spec: https://dom.spec.whatwg.org/#clone-a-single-node
      */
     private fun cloneSingleNode(): TreeNode = when (type) {
-        NodeType.ELEMENT -> createElementUnchecked(localName!!, namespace, prefix, attributes)
+        NodeType.ELEMENT -> createElementUnchecked(localName!!, namespace, prefix, attributeList)
         NodeType.TEXT -> createText(data.orEmpty())
         NodeType.COMMENT -> createComment(data.orEmpty())
         // Without the checks of the create functions: setting data doesn't check it
@@ -693,22 +720,22 @@ public class TreeNode internal constructor(
     }
 
     public val firstChild: TreeNode?
-        get() = children.firstOrNull()
+        get() = childList.firstOrNull()
 
     public val lastChild: TreeNode?
-        get() = children.lastOrNull()
+        get() = childList.lastOrNull()
 
-    public fun hasChildren(): Boolean = children.isNotEmpty()
+    public fun hasChildren(): Boolean = childList.isNotEmpty()
 
     public fun findChildElement(tagName: String): TreeNode? {
-        return children.find {
+        return childList.find {
             it.type == NodeType.ELEMENT &&
             it.localName?.equalsAsciiCaseInsensitive(tagName) == true
         }
     }
 
     public val childElements: List<TreeNode>
-        get() = children.filter { it.type == NodeType.ELEMENT }
+        get() = childList.filter { it.type == NodeType.ELEMENT }
 
     /**
      * This node's descendants in tree order, without the node itself. A template element's [templateContent] is not
@@ -722,7 +749,7 @@ public class TreeNode internal constructor(
     public fun descendants(): Sequence<TreeNode> = sequence {
         // The children left to go through at each level, so that deep trees don't recurse
         val levels = ArrayDeque<Iterator<TreeNode>>()
-        levels.addLast(children.iterator())
+        levels.addLast(childList.iterator())
         while (levels.isNotEmpty()) {
             val siblings = levels.last()
             if (!siblings.hasNext()) {
@@ -731,7 +758,7 @@ public class TreeNode internal constructor(
             }
             val node = siblings.next()
             yield(node)
-            if (node.hasChildren()) levels.addLast(node.children.iterator())
+            if (node.hasChildren()) levels.addLast(node.childList.iterator())
         }
     }
 
@@ -780,18 +807,18 @@ public class TreeNode internal constructor(
      */
     private fun attributeIndexByName(qualifiedName: String): Int {
         val name = normalizedQualifiedName(qualifiedName)
-        return attributes.indexOfFirst { it.name == name }
+        return attributeList.indexOfFirst { it.name == name }
     }
 
     private fun attributeByName(qualifiedName: String): Attribute? =
-        attributes.getOrNull(attributeIndexByName(qualifiedName))
+        attributeList.getOrNull(attributeIndexByName(qualifiedName))
 
     /**
      * Spec: https://dom.spec.whatwg.org/#concept-element-attributes-get-by-namespace
      */
     private fun attributeIndexByNamespace(namespace: String?, localName: String): Int {
         val attributeNamespace = namespace?.ifEmpty { null }
-        return attributes.indexOfFirst { it.namespace == attributeNamespace && it.localName == localName }
+        return attributeList.indexOfFirst { it.namespace == attributeNamespace && it.localName == localName }
     }
 
     /**
@@ -811,8 +838,8 @@ public class TreeNode internal constructor(
         }
         val index = attributeIndexByName(qualifiedName)
         if (index != -1) {
-            val old = attributes[index]
-            mutableAttributes[index] = old.copy(value = value)
+            val old = attributeList[index]
+            mutableAttributes?.set(index, old.copy(value = value))
             attributeChanged(old.namespace, old.localName, old.value, value)
             return
         }
@@ -852,8 +879,8 @@ public class TreeNode internal constructor(
         requireValidAttributeName(prefix, localName)
         val index = attributeIndexByNamespace(namespace, localName)
         if (index != -1) {
-            val old = attributes[index]
-            mutableAttributes[index] = old.copy(value = value)
+            val old = attributeList[index]
+            mutableAttributes?.set(index, old.copy(value = value))
             attributeChanged(old.namespace, old.localName, old.value, value)
         } else {
             val attributeNamespace = namespace?.ifEmpty { null }
@@ -869,7 +896,8 @@ public class TreeNode internal constructor(
      * Spec: https://dom.spec.whatwg.org/#concept-element-attributes-append
      */
     internal fun appendAttribute(attribute: Attribute) {
-        mutableAttributes.add(attribute)
+        val attributes = mutableAttributes ?: ArrayList<Attribute>(2).also { mutableAttributes = it }
+        attributes.add(attribute)
         attributeChanged(attribute.namespace, attribute.localName, null, attribute.value)
     }
 
@@ -900,7 +928,8 @@ public class TreeNode internal constructor(
 
     private fun removeAttributeAt(index: Int) {
         if (index == -1) return
-        val removed = mutableAttributes.removeAt(index)
+        val removed = attributeList[index]
+        mutableAttributes?.removeAt(index)
         attributeChanged(removed.namespace, removed.localName, removed.value, null)
     }
 
@@ -927,7 +956,7 @@ public class TreeNode internal constructor(
      * Spec: https://dom.spec.whatwg.org/#dom-element-getattributens
      */
     public fun getAttributeNS(namespace: String?, localName: String): String? =
-        attributes.getOrNull(attributeIndexByNamespace(namespace, localName))?.value
+        attributeList.getOrNull(attributeIndexByNamespace(namespace, localName))?.value
 
     /**
      * Spec: https://dom.spec.whatwg.org/#dom-element-hasattribute
@@ -990,7 +1019,7 @@ public class TreeNode internal constructor(
 
             if (node.type == NodeType.ELEMENT) {
                 // Sorted by the printed name, as html5lib-tests expects
-                node.attributes
+                node.attributeList
                     .map { (if (it.prefix != null) "${it.prefix} ${it.localName}" else it.localName) to it.value }
                     .sortedBy { it.first }
                     .forEach { (name, value) ->
@@ -999,12 +1028,12 @@ public class TreeNode internal constructor(
             }
 
             // The last one added is written first, so a template's contents come before its children
-            for (index in node.children.indices.reversed()) pending.addLast(node.children[index] to nodeDepth + 1)
+            for (index in node.childList.indices.reversed()) pending.addLast(node.childList[index] to nodeDepth + 1)
             val contents = node.templateContent
             if (node.isTemplate && contents != null) {
                 result.startTreeLine(nodeDepth + 1).append("content")
-                for (index in contents.children.indices.reversed()) {
-                    pending.addLast(contents.children[index] to nodeDepth + 2)
+                for (index in contents.childList.indices.reversed()) {
+                    pending.addLast(contents.childList[index] to nodeDepth + 2)
                 }
             }
         }
@@ -1129,7 +1158,7 @@ public class TreeNode internal constructor(
             // "Except where otherwise specified, when the element is created, its selectedness must be set to true if
             // the element has a selected attribute."
             if (element.isHtmlElement("option") &&
-                element.attributes.any { it.namespace == null && it.localName == "selected" }
+                element.attributeList.any { it.namespace == null && it.localName == "selected" }
             ) {
                 element.selectedness = true
             }
