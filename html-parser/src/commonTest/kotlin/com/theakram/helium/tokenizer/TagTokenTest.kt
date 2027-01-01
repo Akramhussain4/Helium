@@ -39,6 +39,10 @@ internal class TagTokenTest {
         return tokens.filterNot { it is Token.EOF } to errors
     }
 
+    private fun tags(html: String): List<Pair<String, Map<String, String>>> = tokenize(html).first.map { token ->
+        if (token is Token.StartTag) token.name to token.attributes else (token as Token.EndTag).let { it.name to it.attributes }
+    }
+
     @Test
     fun `a duplicate attribute is removed with its value and later attributes are kept`() {
         val (tokens, errors) = tokenize("<a x=1 x=2 y=3>")
@@ -98,5 +102,16 @@ internal class TagTokenTest {
             .findChildElement("html")!!.findChildElement("body")!!.children.single()
 
         assertEquals("<b>x</b>", textarea.children.single().data)
+    }
+
+    @Test
+    fun `names with the same hash stay apart`() {
+        // "ap" and "c2" have the same hash, as do all combinations of them
+        val names = listOf("apap", "apc2", "c2ap", "c2c2", "ap", "c2", "a", "a".repeat(32), "a".repeat(33), "a\uD83D\uDE00")
+            .flatMap { name -> listOf(name, "x$name") } + (0 until 2000).map { "n$it" }
+        val input = (names + names).joinToString("") { "<t-$it $it=1></t-$it>" }
+
+        val expected = (names + names).flatMap { listOf("t-$it" to listOf(it), "t-$it" to emptyList()) }
+        assertEquals(expected, tags(input).map { (name, attributes) -> name to attributes.keys.toList() })
     }
 }
