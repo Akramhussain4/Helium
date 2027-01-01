@@ -7,3 +7,8 @@
 
 // Library unique name: <com.theakram:helium-select>
 final class com.theakram.helium.select/SelectorSyntaxException : kotlin/IllegalArgumentException // com.theakram.helium.select/SelectorSyntaxException|null[0]
+
+final fun (com.theakram.helium.tree/TreeNode).com.theakram.helium.select/closest(kotlin/String): com.theakram.helium.tree/TreeNode? // com.theakram.helium.select/closest|closest@com.theakram.helium.tree.TreeNode(kotlin.String){}[0]
+final fun (com.theakram.helium.tree/TreeNode).com.theakram.helium.select/matches(kotlin/String): kotlin/Boolean // com.theakram.helium.select/matches|matches@com.theakram.helium.tree.TreeNode(kotlin.String){}[0]
+final fun (com.theakram.helium.tree/TreeNode).com.theakram.helium.select/querySelector(kotlin/String): com.theakram.helium.tree/TreeNode? // com.theakram.helium.select/querySelector|querySelector@com.theakram.helium.tree.TreeNode(kotlin.String){}[0]
+final fun (com.theakram.helium.tree/TreeNode).com.theakram.helium.select/querySelectorAll(kotlin/String): kotlin.collections/List<com.theakram.helium.tree/TreeNode> // com.theakram.helium.select/querySelectorAll|querySelectorAll@com.theakram.helium.tree.TreeNode(kotlin.String){}[0]
