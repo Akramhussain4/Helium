@@ -35,11 +35,20 @@ private fun TreeNode.contentAttributeValue(localName: String): String? =
 internal fun TreeNode.hasContentAttribute(localName: String): Boolean =
     attributeList.any { it.namespace == null && it.localName == localName }
 
+private val OPTION_CONTAINERS = setOf("select", "optgroup", "option", "hr", "datalist", "selectedcontent")
+
+/** Whether this is an HTML element that decides which select element, if any, the options in it belong to. */
+internal fun TreeNode.isOptionContainer(): Boolean =
+    type == NodeType.ELEMENT && namespace == Namespaces.HTML && localName in OPTION_CONTAINERS
+
 /** Whether this is an HTML element whose descendants are left out of a select's list of options. */
-private fun TreeNode.endsListOfOptionsSearch(): Boolean =
-    type == NodeType.ELEMENT && namespace == Namespaces.HTML &&
-        (localName == "select" || localName == "hr" || localName == "option" || localName == "datalist" ||
-            localName == "selectedcontent")
+private fun TreeNode.endsListOfOptionsSearch(): Boolean = isOptionContainer() && localName != "optgroup"
+
+private fun TreeNode.nearestOptionContainerAncestor(): TreeNode? {
+    val parent = parent ?: return null
+    // Most options are children of one
+    return if (parent.isOptionContainer()) parent else parent.ancestors().nearestOptionContainer
+}
 
 /**
  * Calls [action] with each option element in this select element's list of options, in tree order.
@@ -80,21 +89,14 @@ internal inline fun TreeNode.forEachInListOfOptions(action: (TreeNode) -> Unit) 
 }
 
 /**
+ * Whether this option element, which must be in a select element's list of options, is disabled.
+ *
  * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#concept-option-disabled
  */
 private fun TreeNode.isDisabledOption(): Boolean {
     if (hasContentAttribute("disabled")) return true
-    var ancestor = parent
-    while (ancestor != null) {
-        if (ancestor.isHtmlElement("select") || ancestor.isHtmlElement("hr") || ancestor.isHtmlElement("datalist") ||
-            ancestor.isHtmlElement("option")
-        ) {
-            return false
-        }
-        if (ancestor.isHtmlElement("optgroup")) return ancestor.hasContentAttribute("disabled")
-        ancestor = ancestor.parent
-    }
-    return false
+    val ancestor = nearestOptionContainerAncestor() ?: return false
+    return ancestor.isHtmlElement("optgroup") && ancestor.hasContentAttribute("disabled")
 }
 
 /**
@@ -112,27 +114,10 @@ private fun TreeNode.hasDisplaySizeOne(): Boolean {
  * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#option-element-nearest-ancestor-select
  */
 internal fun TreeNode.nearestAncestorSelect(): TreeNode? {
-    // Step 1:
-    var ancestorOptgroup: TreeNode? = null
-
-    // Step 2:
-    var ancestor = parent
-    while (ancestor != null) {
-        if (ancestor.isHtmlElement("datalist") || ancestor.isHtmlElement("hr") || ancestor.isHtmlElement("option") ||
-            ancestor.isHtmlElement("selectedcontent")
-        ) {
-            return null
-        }
-        if (ancestor.isHtmlElement("optgroup")) {
-            if (ancestorOptgroup != null) return null
-            ancestorOptgroup = ancestor
-        }
-        if (ancestor.isHtmlElement("select")) return ancestor
-        ancestor = ancestor.parent
-    }
-
-    // Step 3:
-    return null
+    var ancestor = nearestOptionContainerAncestor()
+    // An option can be in at most one optgroup
+    if (ancestor?.isHtmlElement("optgroup") == true) ancestor = ancestor.nearestOptionContainerAncestor()
+    return ancestor?.takeIf { it.isHtmlElement("select") }
 }
 
 /**
@@ -193,14 +178,13 @@ private fun TreeNode.canUseSelectedOptionAfterLastRun(): Boolean {
     if (!selectState.hasRunSelectednessSettingAlgorithm) return false
     // The option left selected may have left the list in the same removal, before its removing steps ran
     val selected = selectState.selectedOptionAfterLastRun
-    return selected == null || isAncestorOf(selected)
+    return selected == null || selected.nearestAncestorSelect() === this
 }
 
 /**
- * Runs the selectedness setting algorithm for this select element after [option] joined its list of options, as one
- * of the options in [inserted], the node whose insertion runs the steps.
+ * Runs the selectedness setting algorithm for this select element after [option] joined its list of options.
  */
-private fun TreeNode.runSelectednessSettingAlgorithmAfterInserting(option: TreeNode, inserted: TreeNode): Boolean {
+private fun TreeNode.runSelectednessSettingAlgorithmAfterInserting(option: TreeNode): Boolean {
     if (hasContentAttribute("multiple")) return false
     if (!canUseSelectedOptionAfterLastRun()) return runSelectednessSettingAlgorithm()
     val selected = selectState.selectedOptionAfterLastRun
@@ -215,12 +199,8 @@ private fun TreeNode.runSelectednessSettingAlgorithmAfterInserting(option: TreeN
         }
 
         option.selectedness -> {
-            // An option left selected that was inserted with this one had its steps run first, so it comes before
-            val optionIsLater = option.isLastInListOfOptionsOf(this) ||
-                inserted.isInclusiveAncestorWithin(selected!!, this) ||
-                compareTreeOrder(option, selected) > 0
-            if (optionIsLater) {
-                selected!!.selectedness = false
+            if (compareTreeOrder(option, selected!!) > 0) {
+                selected.selectedness = false
                 selectState.selectedOptionAfterLastRun = option
             } else {
                 option.selectedness = false
@@ -262,36 +242,6 @@ private fun TreeNode.runSelectednessSettingAlgorithmAfterRemoving(option: TreeNo
     return false
 }
 
-/** Whether nothing follows this node in [select] in tree order but its own descendants. */
-private fun TreeNode.isLastInListOfOptionsOf(select: TreeNode): Boolean {
-    var node = this
-    while (node !== select) {
-        val parent = node.parent ?: return false
-        if (parent.childList.last() !== node) return false
-        node = parent
-    }
-    return true
-}
-
-/** Whether this is [node] or an ancestor of it, looking no further up than [limit], an ancestor of [node]. */
-private fun TreeNode.isInclusiveAncestorWithin(node: TreeNode, limit: TreeNode): Boolean {
-    var current: TreeNode? = node
-    while (current != null && current !== limit) {
-        if (current === this) return true
-        current = current.parent
-    }
-    return this === limit
-}
-
-internal fun TreeNode.isAncestorOf(node: TreeNode): Boolean {
-    var ancestor = node.parent
-    while (ancestor != null) {
-        if (ancestor === this) return true
-        ancestor = ancestor.parent
-    }
-    return false
-}
-
 /**
  * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#reset-a-select's-selectedness
  */
@@ -310,11 +260,11 @@ internal fun TreeNode.resetSelectedness(hasChanged: Boolean) {
  * Updates this option element's cached nearest ancestor select element, and returns the select elements whose
  * selectedcontent elements need updating.
  *
- * [inserted] is the node whose insertion runs the steps, if it is an insertion.
+ * [isInsertion] is whether it is an insertion that runs the steps.
  *
  * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#update-an-option's-nearest-ancestor-select
  */
-internal fun TreeNode.updateNearestAncestorSelect(inserted: TreeNode? = null): List<TreeNode> {
+internal fun TreeNode.updateNearestAncestorSelect(isInsertion: Boolean = false): List<TreeNode> {
     // Steps 1-3:
     val oldSelect = cachedNearestAncestorSelect
     val newSelect = nearestAncestorSelect()
@@ -329,7 +279,7 @@ internal fun TreeNode.updateNearestAncestorSelect(inserted: TreeNode? = null): L
         if (select == null) continue
         select.selectState.optionsVersion = null
         val hasChanged =
-            if (select === newSelect && inserted != null) select.runSelectednessSettingAlgorithmAfterInserting(this, inserted)
+            if (select === newSelect && isInsertion) select.runSelectednessSettingAlgorithmAfterInserting(this)
             else if (select === newSelect) select.runSelectednessSettingAlgorithm()
             else select.runSelectednessSettingAlgorithmAfterRemoving(this)
         if (selectedness || hasChanged || select.hasContentAttribute("multiple")) result += select
@@ -393,7 +343,7 @@ internal fun selectNodeInserted(inserted: TreeNode, root: TreeNode?, staticNodeL
     if (root == null || !inserted.mayContainSelectPart()) return
     inserted.forEachInclusiveDescendantIn({ it.mayContainSelectPart() }) { node ->
         if (node.isHtmlElement("option")) {
-            node.optionInsertionSteps(inserted, root)
+            node.optionInsertionSteps(root)
             staticNodeList += node
         } else if (node.isHtmlElement("selectedcontent")) {
             node.selectedcontentInsertionSteps(root)
@@ -403,14 +353,13 @@ internal fun selectNodeInserted(inserted: TreeNode, root: TreeNode?, staticNodeL
 }
 
 /**
- * The option element's insertion steps, given [inserted], the node whose insertion runs them, and the [root] of the
- * tree it is in now.
+ * The option element's insertion steps, given the [root] of the tree it is in now.
  *
  * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#the-option-element
  */
-private fun TreeNode.optionInsertionSteps(inserted: TreeNode, root: TreeNode) {
+private fun TreeNode.optionInsertionSteps(root: TreeNode) {
     // Step 1:
-    val selects = updateNearestAncestorSelect(inserted)
+    val selects = updateNearestAncestorSelect(isInsertion = true)
 
     // Step 2:
     if (root.type != NodeType.DOCUMENT) return
@@ -450,7 +399,7 @@ internal fun runSelectPostConnectionSteps(staticNodeList: List<TreeNode>) {
         // Those of an option without a select do nothing. A selectedcontent element can have many, however deep it is.
         val isOption = node.isHtmlElement("option")
         if (isOption && node.cachedNearestAncestorSelect == null) continue
-        if (node.root.type != NodeType.DOCUMENT) continue
+        if (node.ancestors().root.type != NodeType.DOCUMENT) continue
         if (isOption) node.optionPostConnectionSteps() else node.selectedcontentPostConnectionSteps()
     }
 }

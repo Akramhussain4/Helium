@@ -28,10 +28,17 @@ package com.theakram.helium.tree
 private const val CACHE_INTERVAL = 128
 
 /**
- * The root of a node's tree, how many ancestors the node has, and the nearest form element among the node and its
- * ancestors. [version] is the root's [TreeNode.ancestorsVersion] when they were looked up.
+ * The root of a node's tree, how many ancestors the node has, and the nearest form element and the nearest option
+ * container among the node and its ancestors. [version] is the root's [TreeNode.ancestorsVersion] when they were looked
+ * up.
  */
-internal class Ancestors(val root: TreeNode, val depth: Int, val nearestForm: TreeNode?, val version: Any?)
+internal class Ancestors(
+    val root: TreeNode,
+    val depth: Int,
+    val nearestForm: TreeNode?,
+    val nearestOptionContainer: TreeNode?,
+    val version: Any?
+)
 
 /**
  * Looks up this node's [Ancestors]. In a deep tree some nodes on the way up keep theirs, so that the parser doesn't go
@@ -60,14 +67,23 @@ internal fun TreeNode.ancestors(): Ancestors {
 /** This node's [Ancestors] if the root or a node that keeps its own is at most [CACHE_INTERVAL] nodes up. */
 private fun TreeNode.nearbyAncestors(): Ancestors? {
     var nearestForm: TreeNode? = null
+    var nearestOptionContainer: TreeNode? = null
     var node = this
     for (distance in 0..CACHE_INTERVAL) {
         node.currentAncestors()?.let {
             if (distance == 0) return it
-            return Ancestors(it.root, it.depth + distance, nearestForm ?: it.nearestForm, it.version)
+            return Ancestors(
+                it.root,
+                it.depth + distance,
+                nearestForm ?: it.nearestForm,
+                nearestOptionContainer ?: it.nearestOptionContainer,
+                it.version
+            )
         }
         if (nearestForm == null && node.isHtmlForm()) nearestForm = node
-        node = node.parent ?: return Ancestors(node, distance, nearestForm, node.ancestorsVersion)
+        if (nearestOptionContainer == null && node.isOptionContainer()) nearestOptionContainer = node
+        node = node.parent
+            ?: return Ancestors(node, distance, nearestForm, nearestOptionContainer, node.ancestorsVersion)
     }
     return null
 }

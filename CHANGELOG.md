@@ -16,7 +16,7 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
-- Deeply nested form controls and elements with an ID no longer take quadratic time to parse
+- Deeply nested form controls, options and elements with an ID no longer take quadratic time to parse
 
 ## [0.2.0] - 2026-12-29
 
