@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 }
 
 include(":html-parser")
+include(":helium-select")
