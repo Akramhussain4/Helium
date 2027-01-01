@@ -58,19 +58,18 @@ private val TreeNode.id: String?
         attributeList.firstOrNull { it.namespace == null && it.localName == "id" }?.value?.ifEmpty { null }
 
 /**
- * Compares [a] and [b] by tree order: negative if [a] comes first. They must be in the same tree, and if [within] is
- * given, both inclusive descendants of it, which spares going up from it to the root.
+ * Compares [a] and [b], which must be in the same tree, by tree order: negative if [a] comes first.
  *
  * Spec: https://dom.spec.whatwg.org/#concept-tree-order
  */
-internal fun compareTreeOrder(a: TreeNode, b: TreeNode, within: TreeNode? = null): Int {
+internal fun compareTreeOrder(a: TreeNode, b: TreeNode): Int {
     if (a === b) return 0
     // Go up from both to the siblings that hold them. Most compared nodes are siblings, so check that first
     var aChild = a
     var bChild = b
     if (a.parent == null || a.parent !== b.parent) {
-        var aDepth = a.depth(within)
-        var bDepth = b.depth(within)
+        var aDepth = a.ancestors().depth
+        var bDepth = b.ancestors().depth
         while (aDepth > bDepth) {
             aChild = aChild.parent!!
             aDepth--
@@ -88,17 +87,6 @@ internal fun compareTreeOrder(a: TreeNode, b: TreeNode, within: TreeNode? = null
     }
     val parent = checkNotNull(aChild.parent) { "The nodes are not in the same tree" }
     return parent.indexOfChild(aChild).compareTo(parent.indexOfChild(bChild))
-}
-
-/** How many ancestors this node has, up to and including [within] if it is given. */
-private fun TreeNode.depth(within: TreeNode?): Int {
-    var depth = 0
-    var node = this
-    while (node !== within) {
-        node = node.parent ?: break
-        depth++
-    }
-    return depth
 }
 
 /** Calls [action] with this node and each of its descendants, in tree order, without recursing. */
