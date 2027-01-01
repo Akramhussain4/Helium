@@ -55,8 +55,8 @@ private fun TreeNode.descendantEnabledSelectedcontents(): List<TreeNode> {
             // Every selectedcontent element in one of these is disabled
             if (node.isHtmlElement("selectedcontent") || node.isHtmlElement("option") || node.isHtmlElement("select")) continue
         }
-        for (index in node.children.indices.reversed()) {
-            val child = node.children[index]
+        for (index in node.childList.indices.reversed()) {
+            val child = node.childList[index]
             if (child.mayContainSelectedcontent) pending += child
         }
     }
@@ -67,7 +67,7 @@ private fun TreeNode.descendantEnabledSelectedcontents(): List<TreeNode> {
 private fun TreeNode.hasSelectedcontentDescendant(): Boolean {
     val pending = arrayListOf(this)
     while (pending.isNotEmpty()) {
-        for (child in pending.removeAt(pending.lastIndex).children) {
+        for (child in pending.removeAt(pending.lastIndex).childList) {
             if (child.isHtmlElement("selectedcontent")) return true
             if (child.mayContainSelectedcontent) pending += child
         }
@@ -215,10 +215,10 @@ private fun TreeNode.trackContents(version: Any?) {
     while (pending.isNotEmpty()) {
         val node = pending.removeAt(pending.lastIndex)
         node.isInTrackedContents = true
-        for (index in node.children.indices) {
-            val child = node.children[index]
+        for (index in node.childList.indices) {
+            val child = node.childList[index]
             child.isInTrackedContents = true
-            if (child.children.isNotEmpty() || child.templateContent != null) pending += child
+            if (child.childList.isNotEmpty() || child.templateContent != null) pending += child
         }
         node.templateContent?.let { pending += it }
     }
@@ -242,7 +242,7 @@ private fun TreeNode.isExcludedFromSelectedcontent(): Boolean = when {
  */
 private fun cloneOptionIntoSelectedcontent(option: TreeNode, selectedcontent: TreeNode) {
     // Steps 1-2, with the steps to clone an option's children:
-    val clones = option.children.filterNot { it.isExcludedFromSelectedcontent() }.map {
+    val clones = option.childList.filterNot { it.isExcludedFromSelectedcontent() }.map {
         it.cloneNode(
             subtree = true,
             limit = option.nodeLimit,
@@ -327,7 +327,7 @@ private fun TreeNode.isUnchangedCopyOf(option: TreeNode): Boolean =
  * Spec: https://html.spec.whatwg.org/multipage/form-elements.html#update-the-selectedness-of-a-selectedcontent's-cloned-options
  */
 private fun updateSelectednessOfClonedOptions(selectedcontent: TreeNode) {
-    for (child in selectedcontent.children) {
+    for (child in selectedcontent.childList) {
         // Step 1.1. Only an option element has a source option.
         val sourceOption = child.sourceOption ?: continue
         // Step 1.2:
@@ -349,7 +349,7 @@ private fun clearSelectedcontent(selectedcontent: TreeNode) {
  * Spec: https://dom.spec.whatwg.org/#concept-node-replace-all
  */
 private fun TreeNode.replaceAllChildren(nodes: List<TreeNode>) {
-    while (children.isNotEmpty()) removeChild(children.last())
+    while (childList.isNotEmpty()) removeChild(childList.last())
     for (node in nodes) appendChild(node)
 }
 

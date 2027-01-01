@@ -30,10 +30,10 @@ internal fun TreeNode.isHtmlElement(localName: String): Boolean =
     type == NodeType.ELEMENT && namespace == Namespaces.HTML && this.localName == localName
 
 private fun TreeNode.contentAttributeValue(localName: String): String? =
-    attributes.firstOrNull { it.namespace == null && it.localName == localName }?.value
+    attributeList.firstOrNull { it.namespace == null && it.localName == localName }?.value
 
 internal fun TreeNode.hasContentAttribute(localName: String): Boolean =
-    attributes.any { it.namespace == null && it.localName == localName }
+    attributeList.any { it.namespace == null && it.localName == localName }
 
 /** Whether this is an HTML element whose descendants are left out of a select's list of options. */
 private fun TreeNode.endsListOfOptionsSearch(): Boolean =
@@ -61,18 +61,18 @@ internal inline fun TreeNode.forEachInListOfOptions(action: (TreeNode) -> Unit) 
         val level = parents.lastIndex
         val parent = parents[level]
         val index = nextIndices[level]
-        if (index >= parent.children.size) {
+        if (index >= parent.childList.size) {
             parents.removeAt(level)
             nextIndices.removeAt(level)
             parentsInOptgroup.removeAt(level)
             continue
         }
         nextIndices[level] = index + 1
-        val node = parent.children[index]
+        val node = parent.childList[index]
         if (node.isHtmlElement("option")) action(node)
         val inOptgroup = parentsInOptgroup[level]
         val isOptgroup = node.isHtmlElement("optgroup")
-        if (node.endsListOfOptionsSearch() || (isOptgroup && inOptgroup) || node.children.isEmpty()) continue
+        if (node.endsListOfOptionsSearch() || (isOptgroup && inOptgroup) || node.childList.isEmpty()) continue
         parents.add(node)
         nextIndices.add(0)
         parentsInOptgroup.add(inOptgroup || isOptgroup)
@@ -267,7 +267,7 @@ private fun TreeNode.isLastInListOfOptionsOf(select: TreeNode): Boolean {
     var node = this
     while (node !== select) {
         val parent = node.parent ?: return false
-        if (parent.children.last() !== node) return false
+        if (parent.childList.last() !== node) return false
         node = parent
     }
     return true
@@ -371,8 +371,8 @@ internal inline fun TreeNode.forEachInclusiveDescendantIn(
     while (pending.isNotEmpty()) {
         val node = pending.removeLast()
         action(node)
-        for (index in node.children.indices.reversed()) {
-            val child = node.children[index]
+        for (index in node.childList.indices.reversed()) {
+            val child = node.childList[index]
             if (mayContain(child)) pending.addLast(child)
         }
     }
