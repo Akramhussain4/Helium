@@ -9,6 +9,8 @@ All notable changes to this project are documented here. The format is based on
 ### Changed
 
 - The tokenizer allocates less memory for tags, attributes and text
+- The first named character reference in a process no longer builds a lookup table, which allocated about 2.8 MB on the
+  JVM
 
 ## [0.2.0] - 2026-12-29
 
