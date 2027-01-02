@@ -130,6 +130,36 @@ internal class DeepNestingTest {
     }
 
     @Test
+    fun `options deep in a tree parse in linear time`() {
+        val body = body("<div>".repeat(DEPTH) + "<option></option>".repeat(DEPTH))
+        assertEquals(DEPTH, body.descendants().count { it.localName == "option" })
+    }
+
+    @Test
+    fun `options deep in a select parse in linear time`() {
+        val body = body("<select>" + "<div>".repeat(DEPTH) + "<option></option>".repeat(DEPTH))
+        val options = body.descendants().filter { it.localName == "option" }.toList()
+        assertEquals(DEPTH, options.size)
+        assertSame(options.first(), options.single { it.selectedness })
+    }
+
+    @Test
+    fun `selected options at every level of a deep select parse in linear time`() {
+        val body = body("<select>" + "<div>".repeat(DEPTH) + "<option selected></option></div>".repeat(DEPTH))
+        val options = body.descendants().filter { it.localName == "option" }.toList()
+        assertEquals(DEPTH, options.size)
+        assertSame(options.last(), options.single { it.selectedness })
+    }
+
+    @Test
+    fun `options deep in a disabled optgroup parse in linear time`() {
+        val body = body("<select><optgroup disabled>" + "<div>".repeat(DEPTH) + "<option></option>".repeat(DEPTH))
+        val options = body.descendants().filter { it.localName == "option" }.toList()
+        assertEquals(DEPTH, options.size)
+        assertTrue(options.none { it.selectedness })
+    }
+
+    @Test
     fun `nested templates parse in linear time`() =
         assertEquals(DEPTH, depthOf(body("<body>" + "<template>".repeat(DEPTH))))
 

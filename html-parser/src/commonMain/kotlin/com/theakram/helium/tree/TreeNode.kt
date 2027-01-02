@@ -604,8 +604,8 @@ public class TreeNode internal constructor(
         // Moving or inserting option or selectedcontent elements can queue selectedcontent updates, in the tree they
         // move from too, which wait for the insertion to finish. Other insertions skip the walk up to the roots.
         val hasSelectPart = newChild.mayContainSelectPart()
-        val newRoot = if (hasSelectPart) root else null
-        val oldRoot = if (hasSelectPart) newChild.parent?.root else null
+        val newRoot = if (hasSelectPart) ancestors().root else null
+        val oldRoot = if (hasSelectPart) newChild.parent?.ancestors()?.root else null
         newRoot?.let { it.mutationDepth++ }
         oldRoot?.let { it.mutationDepth++ }
         try {
