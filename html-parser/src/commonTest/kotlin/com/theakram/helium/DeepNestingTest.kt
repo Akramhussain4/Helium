@@ -113,6 +113,23 @@ internal class DeepNestingTest {
     }
 
     @Test
+    fun `nested elements with the same ID parse in linear time`() {
+        val body = body("<input form=a><form id=a>" + "<div id=a>".repeat(DEPTH))
+        assertEquals(DEPTH, depthOf(body.children.last()))
+        assertSame(body.children.last(), body.children.first().formOwner)
+    }
+
+    @Test
+    fun `elements with the same ID at every level of a deep tree parse in linear time`() {
+        val body = body("<input form=a>" + "<div>".repeat(DEPTH) + "<form id=a></form></div>".repeat(DEPTH))
+        val forms = body.descendants().filter { it.localName == "form" }.toList()
+        assertEquals(DEPTH, forms.size)
+        // The first in tree order is the deepest
+        assertSame(forms.first(), body.children.first().formOwner)
+        assertSame(forms.first(), deepestFirstChild(body.children.last()))
+    }
+
+    @Test
     fun `nested templates parse in linear time`() =
         assertEquals(DEPTH, depthOf(body("<body>" + "<template>".repeat(DEPTH))))
 

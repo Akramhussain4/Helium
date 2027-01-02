@@ -78,7 +78,7 @@ private fun TreeNode.hasSelectedcontentDescendant(): Boolean {
 /** Adds [selectedcontent], a new one in this select element, to the list of them if it is the last, or drops the list. */
 private fun TreeNode.addToSelectedcontentsInTreeOrder(selectedcontent: TreeNode) {
     val list = selectState.selectedcontentsInTreeOrder ?: return
-    if (list.isEmpty() || compareTreeOrder(selectedcontent, list.last(), within = this) > 0) {
+    if (list.isEmpty() || compareTreeOrder(selectedcontent, list.last()) > 0) {
         list += selectedcontent
     } else {
         selectState.selectedcontentsInTreeOrder = null

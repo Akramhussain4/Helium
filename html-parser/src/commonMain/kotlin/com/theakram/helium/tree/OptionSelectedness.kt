@@ -218,7 +218,7 @@ private fun TreeNode.runSelectednessSettingAlgorithmAfterInserting(option: TreeN
             // An option left selected that was inserted with this one had its steps run first, so it comes before
             val optionIsLater = option.isLastInListOfOptionsOf(this) ||
                 inserted.isInclusiveAncestorWithin(selected!!, this) ||
-                compareTreeOrder(option, selected, within = this) > 0
+                compareTreeOrder(option, selected) > 0
             if (optionIsLater) {
                 selected!!.selectedness = false
                 selectState.selectedOptionAfterLastRun = option
